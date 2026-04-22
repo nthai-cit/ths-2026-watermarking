@@ -1,6 +1,6 @@
-# Robust Image Watermarking Pipeline
+# An Adaptive Hybrid-Domain Watermarking Framework via Bayesian Learning for Content Authentication and Integrity Verification
 
-Research-oriented image watermarking codebase for embedding and extracting binary/text watermarks under many geometric and signal-processing attacks.
+Research-oriented implementation of an adaptive hybrid-domain watermarking framework with Bayesian learning for content authentication and integrity verification under diverse geometric and signal-processing attacks.
 
 Core techniques used in the pipeline:
 
@@ -298,12 +298,6 @@ Publication status:
 - Please cite this repository URL and commit/version for now.
 
 ## 12. Authors
-
-Phuong Ngan Truong Nguyen1, Son Lam Dang1, Tan Pham1, Khoa Anh Le1,
-Phuong Bich Dang1, Tran Phuong Quang Nguyen1, Hai Thanh Nguyen1\*
-
-1 College of Information and Communication Technology, Can Tho University,
-Can Tho, 900000, Vietnam.
 
 Corresponding author:
 
