@@ -1,8 +1,8 @@
 # Robust Image Watermarking Pipeline
 
-A research-oriented watermarking project for embedding and extracting binary/text watermarks under many image attacks.
+Research-oriented image watermarking codebase for embedding and extracting binary/text watermarks under many geometric and signal-processing attacks.
 
-The pipeline combines:
+Core techniques used in the pipeline:
 
 - SIFT keypoints for robust ROI localization
 - Entropy-based ROI ranking
@@ -10,167 +10,314 @@ The pipeline combines:
 - Optional affine correction at extraction
 - Bayesian optimization for alpha tuning
 
-## 1. Repository Structure
+## 1. Repository Goal
+
+This repository targets reproducible experiments for robust watermarking.
+
+Primary goals:
+
+- Evaluate robustness of watermark extraction under diverse attacks.
+- Track imperceptibility and robustness metrics (PSNR, SSIM, NC, BER).
+- Support both image watermark mode and text watermark mode.
+- Provide a baseline research pipeline that can be extended for new attacks, embedding rules, and optimization strategies.
+
+## 2. Repository Structure
 
 ```text
 .
 |-- data/
-|   |-- host_images/         # input host images
-|   `-- watermark/           # input watermark image(s)
+|   |-- README.md
+|   |-- host_images/                 # host images used as cover images
+|   `-- watermark/                   # watermark assets (default: cict.png)
 |-- models/
-|   `-- watermark_pipeline.py
+|   |-- README.md
+|   `-- watermark_pipeline.py        # core algorithm + attack/eval flow
+|-- notebooks/
+|   |-- 01_data_preview.ipynb
+|   |-- 02_embedding_steps.ipynb
+|   |-- 03_attack_and_recovery.ipynb
+|   `-- 04_metrics_and_charts.ipynb
+|-- results/
+|   |-- README.md
+|   `-- ...                          # generated outputs
 |-- scripts/
-|   `-- main.py              # entry script
-|-- results/                 # generated outputs
+|   |-- README.md
+|   `-- main.py                      # experiment entry script
 |-- requirements.txt
 `-- README.md
 ```
 
-## 2. Environment Setup
+## 3. Environment Setup (Starting From Anaconda Base)
 
-### 2.1 Python version
+Recommended Python version: 3.10 to 3.12.
 
-Recommended: Python 3.10 to 3.12.
-
-### 2.2 Install dependencies
+### 3.1 Create and activate a clean conda environment
 
 ```bash
+conda create -n wm-pipeline python=3.11 -y
+conda activate wm-pipeline
+```
+
+### 3.2 Install dependencies
+
+```bash
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-## 3. Input Data Preparation
+### 3.3 Quick dependency check
 
-Place data as follows:
+```bash
+python -c "import cv2, pywt, scipy, skimage, pandas, matplotlib, openpyxl, optuna; print('OK')"
+```
 
-- Host images: `data/host_images/`
-- Watermark image: `data/watermark/cict.png`
+### 3.4 Required packages (from requirements.txt)
 
-Notes:
+- numpy
+- opencv-contrib-python
+- PyWavelets
+- scipy
+- scikit-image
+- pandas
+- matplotlib
+- openpyxl
+- optuna
 
-- Host images should be readable by OpenCV (jpg/png/bmp).
-- Watermark image should be grayscale-friendly (binary-like image works best).
+## 4. Data Preparation
 
-## 4. How to Run
+Place files as follows:
+
+- Host images: data/host_images/
+- Watermark image (default): data/watermark/cict.png
+
+Input recommendations:
+
+- Host images: png, jpg, bmp that OpenCV can read.
+- Watermark image: grayscale-friendly, binary-like logo/text performs best.
+- Use multiple host images with different textures for robust evaluation.
+
+Current repository state:
+
+- No fixed benchmark dataset link is provided yet.
+- Add your own host set or document your dataset source in data/README.md.
+
+## 5. How To Run Experiments
 
 From project root:
 
 ```bash
+python scripts/main.py --help
 python scripts/main.py
 ```
 
-The script will:
+What scripts/main.py does:
 
-1. Load all host images from `data/host_images`.
-2. Optionally optimize alpha globally/per-image using Bayesian optimization.
-3. Run embedding and extraction under a large set of attacks.
-4. Save attacked and recovered outputs.
-5. Append/replace per-image sheets in an Excel summary.
+1. Loads all host images from data/host_images.
+2. Optionally optimizes alpha globally/per-image using Bayesian optimization.
+3. Runs embedding and extraction under many attacks.
+4. Saves attacked and recovered outputs.
+5. Writes per-image metric tables to an Excel summary.
 
-## 5. Main Configuration
+## 6. Parameters And Experiment Scenarios
 
-Edit parameters in `scripts/main.py`:
+The script now supports command-line flags via argparse.
 
-- `MODE`: `"image"` or `"text"`
-- `wm_raw`: watermark image path (image mode)
-- `text_input`: watermark text (text mode)
-- `alpha`: embedding strength baseline
-- `N`: number of selected ROIs
-- `seed`: random seed for reproducibility
-- `auto_optimize_alpha_global`: enable global BO calibration
-- `auto_optimize_alpha_per_image`: enable per-image BO calibration
+Main CLI parameters:
 
-Important:
+- --img-dir: directory containing host images
+- --wm-raw: watermark image path (image mode)
+- --mode: image or text
+- --text-input: watermark text (text mode)
+- --alpha: embedding strength baseline
+- --n: number of selected ROIs
+- --seed: random seed for reproducibility
+- --auto-optimize-alpha-global / --no-auto-optimize-alpha-global
+- --auto-optimize-alpha-per-image / --no-auto-optimize-alpha-per-image
+- --use-affine-correction / --no-use-affine-correction
+- --global-bo-trials: BO trials for global optimization
+- --per-image-bo-trials: BO trials for per-image optimization
 
-- Current default runs with `use_affine_correction=True` in calls to `main(...)` and BO.
+CLI examples (copy-paste):
 
-## 6. Outputs
+```bash
+# 1) Baseline fixed alpha (no BO)
+python scripts/main.py --no-auto-optimize-alpha-global --no-auto-optimize-alpha-per-image --alpha 100 --n 12 --seed 42
 
-### 6.1 Per-host output folders
+# 2) Global BO only
+python scripts/main.py --auto-optimize-alpha-global --no-auto-optimize-alpha-per-image --global-bo-trials 8
 
-For each host image named `<host_name>`, outputs are stored in:
+# 3) Per-image BO only (default behavior)
+python scripts/main.py --no-auto-optimize-alpha-global --auto-optimize-alpha-per-image --per-image-bo-trials 10
 
-- `results/<host_name>/attack/` attacked images
-- `results/<host_name>/recover/` recovered watermark images
+# 4) Text watermark mode
+python scripts/main.py --mode text --text-input "Can Tho University" --alpha 95 --n 12
 
-### 6.2 Global summary files
+# 5) Disable affine correction for ablation
+python scripts/main.py --no-use-affine-correction
+```
 
-- `results/watermark_binary.jpg` (binarized/padded watermark preview)
-- `results/watermark_evaluation_summary.xlsx`
+Suggested experiment scenarios:
 
-Excel file behavior:
+1. Baseline (fixed alpha)
+   - auto_optimize_alpha_global = False
+   - auto_optimize_alpha_per_image = False
+2. Global BO only
+   - auto_optimize_alpha_global = True
+   - auto_optimize_alpha_per_image = False
+3. Per-image BO
+   - auto_optimize_alpha_global = False
+   - auto_optimize_alpha_per_image = True
+4. Watermark modality comparison
+   - MODE = "image" vs MODE = "text"
+5. Geometry handling ablation
+   - run with and without affine correction (requires code toggle)
 
-- One sheet per host image.
-- Re-running the same host replaces its sheet.
+## 7. Outputs, Main Results, And Figures
 
-## 7. Evaluation Metrics
+Per host image named <host_name>, generated files are stored in:
 
-The project reports:
+- results/<host_name>/attack/ (attacked images)
+- results/<host_name>/recover/ (recovered watermark images)
 
-- PSNR: host vs attacked watermarked image quality
-- SSIM: structural similarity
-- NC: normalized correlation (original vs extracted watermark)
-- BER: bit error rate
+Global summary files:
 
-## 8. Attack Suite
+- results/watermark_binary.jpg
+- results/watermark_evaluation_summary.xlsx
 
-Implemented attacks include:
+Metrics reported:
 
-- JPEG compression (multiple quality levels)
-- Salt-and-pepper noise
-- Gaussian/median filtering
-- Rotation
-- Corner/center cropping
-- Scaling
-- Brightness/contrast changes
-- Speckle noise
-- Gamma correction
-- JPEG2000
-- Histogram equalization
+- PSNR (image quality)
+- SSIM (structural similarity)
+- NC (watermark similarity)
+- BER (bit error rate)
 
-## 9. Method Overview
+Current repository state:
 
-The high-level pipeline in `models/watermark_pipeline.py`:
+- The pipeline exports numeric results to Excel.
+- Pre-generated chart images are not included yet.
 
-1. Detect SIFT keypoints on Y channel.
-2. Keep keypoints inside a safe annulus region.
-3. Build ROI candidates and rank by Shannon entropy.
-4. Select non-overlapping ROIs.
-5. Embed scrambled watermark bits using SWT + DCT + QIM.
-6. Apply attacks.
-7. Optionally estimate affine transform and correct geometry.
-8. Extract bits with soft voting and reconstruct watermark.
+How to present key results in your report:
 
-## 10. Reproducibility Tips
+1. Build attack-wise bar charts for NC/BER per host.
+2. Build quality-vs-robustness plots (PSNR vs NC).
+3. Compare scenario pairs (fixed alpha vs BO) using means/std.
 
-- Keep `seed` fixed.
-- Keep BO options fixed (`n_trials`, alpha range, thresholds).
-- Use bounded versions in `requirements.txt`.
-- For paper-grade strict reproducibility, keep a separate lock file (for example, `requirements-lock.txt`) created from your exact environment.
+## 8. Jupyter Notebook Guidance (Visualization)
 
-## 11. Troubleshooting
+Available notebooks:
 
-### No images found
+1. notebooks/01_data_preview.ipynb
+   - visualize host and watermark inputs
+2. notebooks/02_embedding_steps.ipynb
+   - inspect workflow and preview embed/attack/recover outputs
+3. notebooks/03_attack_and_recovery.ipynb
+   - compare attacked images and recovered watermark images
+4. notebooks/04_metrics_and_charts.ipynb
+   - load Excel summary and generate metric charts
 
-If you see no input images found, verify files exist in `data/host_images`.
+How to run notebooks:
 
-### SIFT unavailable
+```bash
+jupyter notebook
+```
 
-Make sure `opencv-contrib-python` is installed (SIFT is provided there).
+Then open files in the notebooks/ folder and run cells from top to bottom.
 
-### Excel write issues
+Each notebook should include:
 
-Ensure `openpyxl` is installed and the Excel file is not open in another application during write.
+- fixed random seed
+- file path assumptions
+- expected output images/tables
 
-## 12. Suggested Next Steps
+## 9. Demo Guidance (Application)
 
-- Add `notebooks/` for quick demos and figure generation.
-- Add `LICENSE` (MIT or Apache-2.0).
-- Add sample data links in `data/` (avoid uploading large datasets).
-- Add command-line arguments (argparse) to avoid editing `scripts/main.py` manually.
+Current repository state:
 
-## 13. Citation
+- Web demo is available for quick usage/testing.
+- Full research experiments are still run locally via scripts/main.py.
 
-If you use this repository in research, please cite:
+Web demo:
 
-- The original paper referenced in the implementation comments.
-- This repository (URL + commit hash/version).
+- URL: https://sondepzaivn.github.io/Web-For-Watermarking-Images/
+- Purpose: fast interactive demo for watermarking workflow on browser.
+- Recommended use: presentation, quick trial, and qualitative checking.
+
+Suggested web demo flow:
+
+1. Open the deployed page.
+2. Upload/select host image and watermark image.
+3. Run embed/extract actions from the UI.
+4. Inspect visual outputs and compare quality/recovery.
+
+Minimal demo flow:
+
+1. Put one host image in data/host_images/.
+2. Put one watermark in data/watermark/cict.png.
+3. Run python scripts/main.py.
+4. Show attack and recover folders in results/<host_name>/.
+5. Open results/watermark_evaluation_summary.xlsx for metrics.
+
+## 10. Other Utilities And Notes
+
+### 10.1 Reproducibility
+
+- Keep seed fixed.
+- Keep BO options fixed (n_trials, alpha range, thresholds).
+- Keep package versions pinned via requirements.txt.
+
+### 10.2 Troubleshooting
+
+No images found:
+
+- Verify files exist under data/host_images.
+
+SIFT unavailable:
+
+- Ensure opencv-contrib-python is installed in the active environment.
+
+Excel write issues:
+
+- Ensure openpyxl is installed.
+- Close the Excel file before rerunning the script.
+
+### 10.3 Planned Improvements
+
+- Extend CLI with advanced attack/BO threshold controls.
+- Add benchmark dataset references and figure templates.
+
+## 11. Citation
+
+Related manuscript title:
+
+- An Adaptive Hybrid-Domain Watermarking Framework via Bayesian Learning for Content Authentication and Integrity Verification
+
+Publication status:
+
+- The manuscript is currently unpublished.
+- Formal citation metadata (journal/conference, year, DOI, pages) is not available yet.
+- Please cite this repository URL and commit/version for now.
+
+## 12. Authors
+
+Phuong Ngan Truong Nguyen1, Son Lam Dang1, Tan Pham1, Khoa Anh Le1,
+Phuong Bich Dang1, Tran Phuong Quang Nguyen1, Hai Thanh Nguyen1\*
+
+1 College of Information and Communication Technology, Can Tho University,
+Can Tho, 900000, Vietnam.
+
+Corresponding author:
+
+- Hai Thanh Nguyen: nthai.cit@ctu.edu.vn
+
+Contributing authors:
+
+- Phuong Ngan Truong Nguyen: phuongb2404957@student.ctu.edu.vn
+- Son Lam Dang: sonb2405134@student.ctu.edu.vn
+- Tan Pham: tanb2303848@student.ctu.edu.vn
+- Khoa Anh Le: khoab2303756@student.ctu.edu.vn
+- Phuong Bich Dang: phuongb2404958@student.ctu.edu.vn
+- Tran Phuong Quang Nguyen: tranb2404970@student.ctu.edu.vn
+
+## 13. License
+
+This project is released under the license specified in the LICENSE file.

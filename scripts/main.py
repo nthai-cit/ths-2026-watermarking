@@ -1,3 +1,4 @@
+import argparse
 import os
 import sys
 
@@ -9,16 +10,83 @@ from models.watermark_pipeline import (
     main,
     optimize_alpha_bayesian,
 )
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        description="Run robust watermarking experiments on host images."
+    )
+    parser.add_argument("--img-dir", default="data/host_images", help="Directory containing host images.")
+    parser.add_argument(
+        "--wm-raw",
+        default="data/watermark/cict.png",
+        help="Path to watermark image when mode=image.",
+    )
+    parser.add_argument(
+        "--mode",
+        default="image",
+        choices=["image", "text"],
+        help="Watermark mode: image or text.",
+    )
+    parser.add_argument("--text-input", default="Hello World", help="Watermark text when mode=text.")
+    parser.add_argument("--alpha", type=int, default=100, help="Base embedding strength.")
+    parser.add_argument("--n", type=int, default=12, help="Number of selected ROIs.")
+    parser.add_argument("--seed", type=int, default=42, help="Random seed.")
+    parser.add_argument(
+        "--auto-optimize-alpha-global",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Enable/disable global Bayesian optimization for alpha.",
+    )
+    parser.add_argument(
+        "--auto-optimize-alpha-per-image",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Enable/disable per-image Bayesian optimization for alpha.",
+    )
+    parser.add_argument(
+        "--use-affine-correction",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Enable/disable affine correction in extraction.",
+    )
+    parser.add_argument(
+        "--global-bo-trials",
+        type=int,
+        default=5,
+        help="Number of BO trials in global optimization.",
+    )
+    parser.add_argument(
+        "--per-image-bo-trials",
+        type=int,
+        default=10,
+        help="Number of BO trials in per-image optimization.",
+    )
+    return parser
+
+
 if __name__ == "__main__":
-    img_dir = 'data/host_images'
-    wm_raw = 'data/watermark/cict.png'
-    MODE = "image"
-    text_input = "Hello World"
-    alpha = 100
-    N=12
-    seed=42
-    auto_optimize_alpha_global = False
-    auto_optimize_alpha_per_image = True
+    parser = build_parser()
+    args = parser.parse_args()
+
+    img_dir = args.img_dir
+    wm_raw = args.wm_raw
+    MODE = args.mode
+    text_input = args.text_input
+    alpha = args.alpha
+    N = args.n
+    seed = args.seed
+    auto_optimize_alpha_global = args.auto_optimize_alpha_global
+    auto_optimize_alpha_per_image = args.auto_optimize_alpha_per_image
+    use_affine_correction = args.use_affine_correction
+
+    if not os.path.isdir(img_dir):
+        print(f"[!] Input directory not found: {img_dir}")
+        raise SystemExit(1)
+
+    if MODE == "image" and not os.path.isfile(wm_raw):
+        print(f"[!] Watermark image not found: {wm_raw}")
+        raise SystemExit(1)
 
     all_img_paths = sorted(
         [
@@ -42,10 +110,10 @@ if __name__ == "__main__":
             text_input=text_input,
             N=N,
             seed=seed,
-            use_affine_correction=True,
+            use_affine_correction=use_affine_correction,
             alpha_min=80,
             alpha_max=120,
-            n_trials=5,
+            n_trials=args.global_bo_trials,
             psnr_min=35,
             ssim_min=None,
             nc_min=0.88,
@@ -69,10 +137,10 @@ if __name__ == "__main__":
                 text_input=text_input,
                 N=N,
                 seed=seed,
-                use_affine_correction=True,
+                use_affine_correction=use_affine_correction,
                 alpha_min=85,
                 alpha_max=120,
-                n_trials=10,
+                n_trials=args.per_image_bo_trials,
                 psnr_min=38,
                 ssim_min=None,
                 nc_min=0.90,
@@ -85,5 +153,5 @@ if __name__ == "__main__":
             print(f"[*] Per-image BO for {img_file}: alpha={current_alpha} (score={best_score:.4f})")
 
         print(f"Processing: {img_file}")
-        main(img_path, wm_raw, MODE, text_input, current_alpha, N, seed, use_affine_correction=True)
+        main(img_path, wm_raw, MODE, text_input, current_alpha, N, seed, use_affine_correction=use_affine_correction)
 

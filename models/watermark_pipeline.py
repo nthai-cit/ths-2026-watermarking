@@ -431,6 +431,16 @@ def attack_gaussian_filter(img, size=3, sigma=0.1):
 def attack_median_filter(img, size=3):
     return cv2.medianBlur(img, size)
 
+def attack_average_filter(img, size=3):
+    return cv2.blur(img, (size, size))
+
+def attack_sharpening(img, amount=0.01):
+    """Unsharp masking with a small gain to emulate mild sharpening."""
+    blurred = cv2.GaussianBlur(img, (0, 0), sigmaX=1.0)
+    gain = float(max(amount, 0.0) * 10.0)
+    sharpened = cv2.addWeighted(img, 1.0 + gain, blurred, -gain, 0)
+    return np.clip(sharpened, 0, 255).astype(np.uint8)
+
 def attack_rotation(img, angle=5):
     h, w = img.shape[:2]
     M = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1)
@@ -461,6 +471,12 @@ def attack_brightness(img, value=50):
 
 def attack_contrast(img, factor=1.2):
     return cv2.convertScaleAbs(img, alpha=factor, beta=0)
+
+def attack_brightness_adjustment(img, factor=1.5):
+    """Brightness scaling in HSV value channel."""
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV).astype(np.float64)
+    hsv[:, :, 2] = np.clip(hsv[:, :, 2] * factor, 0, 255)
+    return cv2.cvtColor(hsv.astype(np.uint8), cv2.COLOR_HSV2BGR)
 
 def attack_speckle_noise(img, sigma=0.01):
     """Speckle (multiplicative) noise, common in radar/medical imaging."""
@@ -494,21 +510,33 @@ def attack_histogram_equalization(img):
     img_yuv[:, :, 0] = cv2.equalizeHist(img_yuv[:, :, 0])
     return cv2.cvtColor(img_yuv, cv2.COLOR_YCrCb2BGR)
 
+def attack_histogram_equalization_blend(img, blend=0.5):
+    """Blend original luminance with equalized luminance."""
+    blend = float(np.clip(blend, 0.0, 1.0))
+    eq = attack_histogram_equalization(img)
+    return cv2.addWeighted(eq, blend, img, 1.0 - blend, 0)
+
 
 def get_attack_scenarios():
     """Standard attack scenarios used for evaluation."""
     return [
         ("Original_No_Attack", lambda x: x),
+        ("No Attack", lambda x: x),
         ("JPEG_Q90", lambda x: attack_jpeg(x, 90)),
+        ("JPEG_QF90", lambda x: attack_jpeg(x, 90)),
         ("JPEG_Q80", lambda x: attack_jpeg(x, 80)),
         ("JPEG_Q70", lambda x: attack_jpeg(x, 70)),
-        ("JPEG_Q60", lambda x: attack_jpeg(x, 60)),
-        ("JPEG_Q50", lambda x: attack_jpeg(x, 50)),
         ("SaltPepper_0.01", lambda x: attack_salt_pepper(x, 0.01)),
+        ("SaltPepperNoise_0.01", lambda x: attack_salt_pepper(x, 0.01)),
         ("SaltPepper_0.05", lambda x: attack_salt_pepper(x, 0.05)),
         ("SaltPepper_0.1", lambda x: attack_salt_pepper(x, 0.1)),
+        ("Sharpening_0.01", lambda x: attack_sharpening(x, 0.01)),
+        ("Average_3x3", lambda x: attack_average_filter(x, 3)),
+        ("AverageFiltering_3x3", lambda x: attack_average_filter(x, 3)),
         ("Median_3x3", lambda x: attack_median_filter(x, 3)),
+        ("MedianFiltering_3x3", lambda x: attack_median_filter(x, 3)),
         ("Gaussian_3x3_s0.1", lambda x: attack_gaussian_filter(x, 3, 0.1)),
+        ("GaussianBlur", lambda x: attack_gaussian_filter(x, 3, 0.8)),
         ("Gaussian_3x3_s0.2", lambda x: attack_gaussian_filter(x, 3, 0.2)),
         ("Gaussian_3x3_s0.5", lambda x: attack_gaussian_filter(x, 3, 0.5)),
         ("Gaussian_3x3_s0.7", lambda x: attack_gaussian_filter(x, 3, 0.7)),
@@ -517,7 +545,7 @@ def get_attack_scenarios():
         ("Gaussian_5x5_s0.2", lambda x: attack_gaussian_filter(x, 5, 0.2)),
         ("Gaussian_5x5_s0.5", lambda x: attack_gaussian_filter(x, 5, 0.5)),
         ("Gaussian_5x5_s0.7", lambda x: attack_gaussian_filter(x, 5, 0.7)),
-        ("Gaussian_5x5_s0.9", lambda x: attack_gaussian_filter(x, 7, 0.9)),
+        ("Gaussian_5x5_s0.9", lambda x: attack_gaussian_filter(x, 5, 0.9)),
         ("Gaussian_7x7_s0.1", lambda x: attack_gaussian_filter(x, 7, 0.1)),
         ("Gaussian_7x7_s0.2", lambda x: attack_gaussian_filter(x, 7, 0.2)),
         ("Gaussian_7x7_s0.5", lambda x: attack_gaussian_filter(x, 7, 0.5)),
@@ -528,10 +556,12 @@ def get_attack_scenarios():
         ("Rotate_2deg", lambda x: attack_rotation(x, 2)),
         ("Rotate_5deg", lambda x: attack_rotation(x, 5)),
         ("Rotate_10deg", lambda x: attack_rotation(x, 10)),
+        ("Rotation_10", lambda x: attack_rotation(x, 10)),
         ("Rotate_20deg", lambda x: attack_rotation(x, 20)),
         ("Rotate_30deg", lambda x: attack_rotation(x, 30)),
         ("Rotate_45deg", lambda x: attack_rotation(x, 45)),
         ("Rotate_90deg", lambda x: attack_rotation(x, 90)),
+        ("Cropping_10%", lambda x: attack_center_cropping(x, 10)),
         ("CornerCrop_25%", lambda x: attack_cropping_corner(x, 25)),
         ("CornerCrop_30%", lambda x: attack_cropping_corner(x, 30)),
         ("CornerCrop_35%", lambda x: attack_cropping_corner(x, 35)),
@@ -544,9 +574,13 @@ def get_attack_scenarios():
         ("Brightness_+60", lambda x: attack_brightness(x, 60)),
         ("Contrast_1.2", lambda x: attack_contrast(x, 1.2)),
         ("Contrast_1.4", lambda x: attack_contrast(x, 1.4)),
+        ("BrightnessAdjustment_1.5", lambda x: attack_brightness_adjustment(x, 1.5)),
+        ("Speckle_0.01", lambda x: attack_speckle_noise(x, 0.01)),
         ("Speckle_0.02", lambda x: attack_speckle_noise(x, 0.02)),
+        ("Gamma_0.5", lambda x: attack_gamma_correction(x, 0.5)),
         ("Gamma_0.8", lambda x: attack_gamma_correction(x, 0.8)),
         ("JPEG2000", lambda x: attack_jpeg2000(x)),
+        ("HistogramEqualization_0.5", lambda x: attack_histogram_equalization_blend(x, 0.5)),
         ("HistogramEqualization", lambda x: attack_histogram_equalization(x))
     ]
 
