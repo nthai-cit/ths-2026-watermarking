@@ -1,4 +1,6 @@
-# An Adaptive Hybrid-Domain Watermarking Framework via Bayesian Learning for Content Authentication and Integrity Verification
+# Project ID: THS-2026-61: Watermarking for Content Authentication and Integrity Verification
+
+
 
 Research-oriented implementation of an adaptive hybrid-domain watermarking framework with Bayesian learning for content authentication and integrity verification under diverse geometric and signal-processing attacks.
 
@@ -285,19 +287,7 @@ Excel write issues:
 - Extend CLI with advanced attack/BO threshold controls.
 - Add benchmark dataset references and figure templates.
 
-## 11. Citation
-
-Related manuscript title:
-
-- An Adaptive Hybrid-Domain Watermarking Framework via Bayesian Learning for Content Authentication and Integrity Verification
-
-Publication status:
-
-- The manuscript is currently unpublished.
-- Formal citation metadata (journal/conference, year, DOI, pages) is not available yet.
-- Please cite this repository URL and commit/version for now.
-
-## 12. Authors
+## 11. Authors
 
 Corresponding author:
 
@@ -312,6 +302,6 @@ Contributing authors:
 - Phuong Bich Dang: phuongb2404958@student.ctu.edu.vn
 - Tran Phuong Quang Nguyen: tranb2404970@student.ctu.edu.vn
 
-## 13. License
+## 12. License
 
 This project is released under the license specified in the LICENSE file.
