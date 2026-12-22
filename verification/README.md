@@ -1,6 +1,6 @@
 # Verification of the research package
 
-These checks cover the local revision of the study on robust semi-blind image watermarking. The [study guide](../docs/studies.md) explains how to rebuild statistical reports or run individual experiments. The [data guide](../reference/article/README.md) follows the index in Section 4.7, Table 27.
+These checks cover the local revision of the study on robust semi-blind image watermarking. The [study guide](../docs/studies.md) explains how to rebuild statistical reports or run individual experiments. The [data guide](../reference/article/README.md) connects the manuscript tables and figures to the measurements described in Section 4.7.
 
 ## Repeat the checks
 
@@ -20,17 +20,17 @@ python verification/checks/boundary.py
 
 ## Checks for the current manuscript
 
-The [numbering check](checks/numbering.log) records the comparison with both compiled manuscripts. It covers all 31 data identifiers, the 17 study groups and the updated table and figure filenames. The package and data manifests cover file integrity. They can be verified with the first two commands above.
+The [numbering check](checks/numbering.log) records the comparison with both compiled manuscripts. It covers all 31 data identifiers, the 17 study groups and the current table and figure numbers. The package and data manifests cover file integrity. They can be verified with the first two commands above.
 
 | Result | Where to check |
 |---|---|
 | Table 9 | [60 host and logo records](../reference/article/Table_9.csv) |
 | Tables 11 to 14 | [S7](../reference/article/Table_S7.csv), [S9](../reference/article/Table_S9.csv) and [condition means](../reference/article/all_conditions.csv) |
 | Table 16 | [S31](../reference/article/README_S31.md), using only CICT and CTU measurements |
-| Table 37 | [Region selection results](../reference/article/Table_37.csv) |
+| Table 36 | [Region selection results](../reference/article/Table_36.csv) |
 | Figures 16, 18 and 19 | [PSNR targets](../reference/article/Figure_16.csv), [step profiles](../reference/article/Figure_18.csv) and [sensitivity](../reference/article/Figure_19.csv) |
 
-The numbering update preserved the archived inputs, configuration D and experimental measurements. Only manuscript identifiers changed in the three CSV files for attack settings. The saved runtime and codec checks below belong to the earlier local verification. This update did not repeat any embedding, attack, decoding, timing or statistical study. It does not establish public access to the repository.
+The numbering update preserved the archived inputs, configuration D and experimental measurements. The region selection CSV was renamed to match the manuscript. Its contents and all other experimental data are unchanged. The saved runtime and codec checks below belong to the earlier local verification. This update did not repeat any embedding, attack, decoding, timing or statistical study. It does not establish public access to the repository.
 
 ## Earlier local execution checks
 

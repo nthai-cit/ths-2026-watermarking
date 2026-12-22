@@ -1,4 +1,4 @@
-"""Build Table S1 from the trial records and verify it against Table 29."""
+"""Build Table S1 from the trial records and verify it against Table 28."""
 
 from pathlib import Path
 

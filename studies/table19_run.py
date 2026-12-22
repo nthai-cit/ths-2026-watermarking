@@ -1,4 +1,4 @@
-"""Table 33. change wavelet bands while preserving spatial bit slots.
+"""Table 32. change wavelet bands while preserving spatial bit slots.
 Run in order: pilot, prepare, main. One worker per independent image/arm.
 """
 

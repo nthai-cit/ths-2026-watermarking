@@ -1,4 +1,4 @@
-"""Table 28b. Haar RDWT vs DWT, same 368 ROI, 4096 bits, same SIFT registration.
+"""Table 27b. Haar RDWT vs DWT, same 368 ROI, 4096 bits, same SIFT registration.
 The wavelet study runs the pilot before the full matched analysis.
 """
 

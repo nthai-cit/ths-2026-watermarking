@@ -1,16 +1,6 @@
-Configuration D, codec, tests, input files, study archives and Table 5a records match the previous package byte for byte.
-31 identifiers in the data index agree with Table 27 in both manuscripts, including the row counts and destinations.
-All 17 study names and table lists agree between the command line catalogue and the study guide.
-Table_27.csv -> Table_37.csv  identical bytes
-Table_35.csv -> Table_9.csv  identical bytes
-Figure_18.csv -> Figure_19.csv  identical bytes
-Figure_17.csv -> Figure_18.csv  identical bytes
-Figure_15.csv -> Figure_16.csv  identical bytes
-Table_S7.csv: 58 of 239 rows relabeled in main_table only. Other fields and blank labels unchanged.
-Table_S9.csv: 3,480 of 14,340 rows relabeled in table only. Other fields and blank labels unchanged.
-all_conditions.csv: 116 of 478 rows relabeled in table only. Other fields and blank labels unchanged.
-Archived group labels verified against the public index by attack identifier for all 239 conditions.
-Report metadata check: 58 selected settings and 14,340 individual labels agree with the public catalogue.
-Table 16: 34 NC entries on Lena agree with S9 and S31 to four decimal places. External source fields unchanged.
-139 local Markdown links resolved. External URLs were not tested.
-No embedding, extraction, attack evaluation, statistical report or benchmark was run for this update.
+The data index covers 31 records and was checked against the labels in both compiled manuscripts.
+Section 4.7 describes reproducibility. Table 27 compares RDWT and DWT. Table 38 reports text recovery.
+The 17 command line groups match the study guide. All 140 local Markdown links resolved.
+The region selection data in Table_36.csv match the original CSV byte for byte.
+All measurement CSVs, archived inputs, configuration files, tests and model files are unchanged in content.
+The local checks cover manuscript numbering, file integrity and data provenance. No experiments were rerun.

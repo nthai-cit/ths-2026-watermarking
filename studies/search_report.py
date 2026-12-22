@@ -53,5 +53,5 @@ summary = stats.merge(
 )
 assert len(summary) == 11
 summary["near_pct"] = 100 * summary.near
-summary.to_csv(base / "table30_search.csv", index=False)
+summary.to_csv(base / "table29_search.csv", index=False)
 print(summary.to_string(index=False))

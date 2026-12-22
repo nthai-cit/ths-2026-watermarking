@@ -1,4 +1,4 @@
-"""Build Table 37 and records S18 to S21 from host-level measurements."""
+"""Build Table 36 and records S18 to S21 from host-level measurements."""
 
 import csv
 import io
@@ -92,7 +92,7 @@ def export_regions():
     emit("S21_classes", select("vote_balance", group="all239"))
     emit("S21_counts", data("vote_bit_counts"))
     emit("S21_groups", data("vote_paired"))
-    emit("Table_37", data("overall"))
+    emit("Table_36", data("overall"))
     assert len(data("recovery_conditions")) == 9 * 240
 
 

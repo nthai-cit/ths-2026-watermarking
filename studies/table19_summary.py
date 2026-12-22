@@ -1,4 +1,4 @@
-"""Validate and summarize Table 33. Use 'pilot' for a test, no arguments for the full results."""
+"""Validate and summarize Table 32. Use 'pilot' for a test, no arguments for the full results."""
 
 import os
 

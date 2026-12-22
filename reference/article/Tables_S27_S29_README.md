@@ -8,7 +8,7 @@ CSV files use UTF-8 and decimal points. BER, exact recovery and length errors ar
 * Table_S27.csv contains 21 pairs of disjoint 64 by 64 patches on 16 hosts for each logo. For rows marked paired, maxcoverage64 selects the highest smooth fraction at or above 0.5. contrast64 selects the disjoint patch with the largest mean local deviation in that region. Selection uses the original image. Average within a host before averaging hosts. Rows marked case show kodim16 separately and are excluded from the paired estimates.
 * Table_S27_viewport.csv locates the examples. x and y are zero based upper left coordinates. w and h describe the host. Table_S27_scale.csv compares full image RMSE in RGB levels before and after block averaging. It does not measure human visibility.
 
-## S28 and Table 39
+## S28 and Table 38
 
 The message file contains the exact 160 ASCII bytes without a final newline. It ends midword by design of the fixed length test. The payload is 1,280 data bits in a 4,096 position frame. A uses three copies of each bit followed by 256 zeros and a majority decision. B writes each bit only at the first position of its triplet and fills other positions with zeros. C reads the first position of each decoded triplet of A. It shares the received observations with A. Only A and B require embedding. The number of ones differs between A and B.
 

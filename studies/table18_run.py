@@ -1,4 +1,4 @@
-"""Table 29. Fixed alpha and seed, same sample for each paired decoder."""
+"""Table 28. Fixed alpha and seed, same sample for each paired decoder."""
 
 import os
 from table18_setup import (

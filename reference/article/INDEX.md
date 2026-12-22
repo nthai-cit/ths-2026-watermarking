@@ -10,7 +10,7 @@ Corresponding author: Hai Thanh Nguyen, College of Information and Communication
 
 ## Reading the data
 
-The [index for Table 27](README.md) maps the 31 data identifiers to the results in Sections 4 and 5. The same identifiers apply to both languages. In S7, S9 and all_conditions.csv, the main_table or table field gives the number of the printed table (11 to 14). Blank entries identify conditions outside the 58 displayed settings. S31 preserves the table numbers of the source publications.
+The [data index](README.md) maps the 31 data identifiers to the results in Sections 4 and 5. The identifiers label repository files. Both manuscripts use the same table numbers. In S7, S9 and all_conditions.csv, the main_table or table field gives the number of the printed table (11 to 14). Blank entries identify conditions outside the 58 displayed settings. S31 preserves the table numbers of the source publications.
 
 Figure 11 shows the original and marked patches evaluated in Section 4.4.1. Other figure data cover [image diversity](Figure_7.csv) in Figure 7, [systems at matched PSNR](Figure_16.csv) in Figure 16, [quantization steps](Figure_18.csv) in Figure 18 and [sensitivity](Figure_19.csv) in Figure 19.
 
@@ -45,7 +45,7 @@ The Table_5a folder covers the 30 hosts resized by area interpolation to 256 × 
 
 ## Results by host and region rule
 
-[Table_37.csv](Table_37.csv) summarizes the region selection and bit order experiments in Section 5.6. [Table_9.csv](Table_9.csv) gives 60 records for the main hosts and both logos before attack. These records use the SIFT measurements from Table S2 with Original_No_Attack. The two logo rows for each host appear side by side in the article. The archive file clean_60.csv also reports the underlying error counts.
+[Table_36.csv](Table_36.csv) summarizes the region selection and bit order experiments in Section 5.6. [Table_9.csv](Table_9.csv) gives 60 records for the main hosts and both logos before attack. These records use the SIFT measurements from Table S2 with Original_No_Attack. The two logo rows for each host appear side by side in the article. The archive file clean_60.csv also reports the underlying error counts.
 
 ## S24 and Figure 7
 

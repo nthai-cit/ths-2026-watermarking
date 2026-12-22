@@ -6,7 +6,7 @@ Start with the CPU example on host `1.1.08`. It searches for the embedding stren
 
 ## Find a result in the manuscript
 
-Section 4.7, Table 27 links the analyses to [31 data records](reference/article/README.md). The identifiers S1 to S31 are stable across both language versions. Start with the result you want to check.
+The [data index](reference/article/README.md) links each analysis to its measurements as described in Section 4.7. Codes S1 to S31 identify files in this repository. The table numbers apply to both manuscripts. Start with the result you want to check.
 
 | Manuscript | Data | How to read it |
 |---|---|---|
@@ -15,7 +15,7 @@ Section 4.7, Table 27 links the analyses to [31 data records](reference/article/
 | Tables 11 to 15 | [Settings](reference/article/Table_S7.csv), [results](reference/article/Table_S9.csv), [groups](reference/article/Table_S8.csv) | Match the attack name across 239 settings. Tables 11 to 14 display 58 of them. |
 | Table 16 | [Lena](reference/article/README_S31.md) | Use the CICT and CTU measurements only |
 | Tables 23 to 25 | [Paired differences](reference/article/Table_S30.csv), [common reference](reference/article/Table_S29.csv) | Compare complete systems and decoders with the same geometric reference separately |
-| Table 37 | [Regional copies](reference/article/Table_37.csv) | Read the region limit together with the observed number of copies |
+| Table 36 | [Regional copies](reference/article/Table_36.csv) | Read the region limit together with the observed number of copies |
 
 The reports use the saved inputs in [reference/records](reference/records/). The [study guide](docs/studies.md) explains which report produces each result.
 
@@ -46,7 +46,7 @@ If the Windows launcher is unavailable, use `python -m venv .venv` after checkin
 
 ## Reproduce a table
 
-Run these commands from the extracted directory. The first two list the studies and validate the input pairs and attack catalogue. The last one recalculates the JPEG alignment and coefficient drift statistics for Table 36 from archived observations.
+Run these commands from the extracted directory. The first two list the studies and validate the input pairs and attack catalogue. The last one recalculates the JPEG alignment and coefficient drift statistics for Table 35 from archived observations.
 
 ```powershell
 .\.venv\Scripts\python.exe -m reproduce.studies list

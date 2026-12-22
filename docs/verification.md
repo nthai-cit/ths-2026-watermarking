@@ -2,7 +2,7 @@
 
 ## Checking the manuscript references
 
-The [data index](../reference/article/README.md) follows Table 27 in Section 4.7. Use Table 9 to identify a host and logo, S7 to identify the operation and S9 to find the corresponding measurements. In the public data the fields main_table and table identify Tables 11 to 14. S31 preserves source identifiers from external publications separately.
+The [data index](../reference/article/README.md) links the reported results to the measurements described in Section 4.7. Use Table 9 to identify a host and logo, S7 to identify the operation and S9 to find the corresponding measurements. In the public data the fields main_table and table identify Tables 11 to 14. S31 preserves source identifiers from external publications separately.
 
 The [verification record](../verification/README.md) distinguishes file checks for the current package from earlier execution checks. Inventory checks use saved files and do not execute the watermarking pipeline.
 

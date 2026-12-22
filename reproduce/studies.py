@@ -17,30 +17,30 @@ RECORDS = ROOT / "reference/records"
 REPORTS = {
     "capacity": ("5a", ["capacity_tables"]),
     "main": ("6, 8 to 16, S7 to S10, S22", ["main_tables"]),
-    "features": ("29, S1, S2", ["table18_summary", "table18_supplement"]),
+    "features": ("28, S1, S2", ["table18_summary", "table18_supplement"]),
     "wavelet": (
-        "28, S3, S4",
+        "27, S3, S4",
         ["table17_summary", "table17_184_summary", "table17_supplement"],
     ),
-    "registration": ("34", ["summarize_d_registration"]),
-    "jpeg": ("36", ["jpeg_grid_d_stats"]),
-    "geometry": ("35, S18", ["rd_stats geometry", "export_regions geometry"]),
+    "registration": ("33", ["summarize_d_registration"]),
+    "jpeg": ("35", ["jpeg_grid_d_stats"]),
+    "geometry": ("34, S18", ["rd_stats geometry", "export_regions geometry"]),
     "texture": ("17, 18, S23, S24", ["rd_stats texture"]),
-    "text": ("39, S28", ["rd_text90_stats"]),
+    "text": ("38, S28", ["rd_text90_stats"]),
     "perceptual": ("7, S27", ["perceptual_summarize"]),
     "controls": (
         "19, 20, S25, S26",
         ["rd_presence_stats", "rd_stats geometry", "rd_stats texture", "rd_extra_stats"],
     ),
     "search": (
-        "30 to 32, S11 to S17",
+        "29 to 31, S11 to S17",
         ["preflight_ctf5_phase2", "summarize_heldout_ctf5_d", "search_report"],
     ),
-    "timing": ("21, 30, 31, S12, S13", ["summarize_time_ctf5_d"]),
+    "timing": ("21, 29, 30, S12, S13", ["summarize_time_ctf5_d"]),
     "baselines": ("23, 24, S5, S6, S30", ["table15_analysis", "baseline_excerpt"]),
     "shared": ("25, S29", ["rd_shared90_stats", "rd_targets90_stats"]),
     "regions": (
-        "37, 38, S19 to S21",
+        "36, 37, S19 to S21",
         [
             "rd_ablation_stats complete",
             "rd_diagnostics",
@@ -48,7 +48,7 @@ REPORTS = {
             "export_regions regions",
         ],
     ),
-    "bands": ("33", ["table19_summary"]),
+    "bands": ("32", ["table19_summary"]),
 }
 SEARCH = [
     "preflight_ctf5_phase2",
