@@ -1,0 +1,58 @@
+{
+  "baselines": {
+    "t15_public/test.py": {
+      "source": "https://raw.githubusercontent.com/MahdiShAhmadi/ReDMark/2a14c8a616c1ecd2e569bd0ea321dcf57ad8f990/test.py",
+      "sha256": "9edbdcca2935d11e72038a6a426cbe526fc9420147ea99b535bf3f5cc27b15e5"
+    },
+    "t15_public/my_circular_layer.py": {
+      "source": "https://raw.githubusercontent.com/MahdiShAhmadi/ReDMark/2a14c8a616c1ecd2e569bd0ea321dcf57ad8f990/include/my_circular_layer.py",
+      "sha256": "5eca87e26eac699f23962df8e5985a2f2074d9993349bfe448778add170690d0"
+    },
+    "t15_public/utils.py": {
+      "source": "https://raw.githubusercontent.com/MahdiShAhmadi/ReDMark/2a14c8a616c1ecd2e569bd0ea321dcf57ad8f990/include/utils.py",
+      "sha256": "8c69163e7296e24daa55b7cbf2d4abed7e47c44daa3283c87877076f67a15d3b"
+    },
+    "t15_public/DCT_coef.mat": {
+      "source": "https://raw.githubusercontent.com/MahdiShAhmadi/ReDMark/2a14c8a616c1ecd2e569bd0ea321dcf57ad8f990/transforms/DCT_coef.mat",
+      "sha256": "351358d6f2a0a0905f60a930a96762b78017cbea49c27ed976579bbdb4912951"
+    },
+    "t15_public/IDCT_coef.mat": {
+      "source": "https://raw.githubusercontent.com/MahdiShAhmadi/ReDMark/2a14c8a616c1ecd2e569bd0ea321dcf57ad8f990/transforms/IDCT_coef.mat",
+      "sha256": "770bc9e7962370a7913157a5e94c40e426d8b9678b5f7c92e8c68a049b291e2a"
+    },
+    "t15_public/weights_final.h5": {
+      "source": "https://raw.githubusercontent.com/MahdiShAhmadi/ReDMark/2a14c8a616c1ecd2e569bd0ea321dcf57ad8f990/logs/MT-Net/Weights/weights_final.h5",
+      "sha256": "83cb8885a8974b775d6054ef3a743d8e368f8bad4c2a9ea7557f4abb659864fd"
+    },
+    "t15_public/sift_engine.py": {
+      "source": "https://raw.githubusercontent.com/AbhishekChauhan142/Hybrid-Image-Watermarking-DWT-DCT-SIFT/215f42c8404c8bdc3826b238d5a9d936c8bd20f7/modules/sift_engine.py",
+      "sha256": "9ca305664b32b2e4f0901fbcefb346d52497f61632540174cbe59123d0d6d919"
+    },
+    "t15_public/transforms.py": {
+      "source": "https://raw.githubusercontent.com/AbhishekChauhan142/Hybrid-Image-Watermarking-DWT-DCT-SIFT/215f42c8404c8bdc3826b238d5a9d936c8bd20f7/modules/transforms.py",
+      "sha256": "8713d02c61f061c3fb22e1a692fdec2236eb8a007ff0c0cf09595f04cb5965e2"
+    },
+    "t15_public/watermarker.py": {
+      "source": "https://raw.githubusercontent.com/AbhishekChauhan142/Hybrid-Image-Watermarking-DWT-DCT-SIFT/215f42c8404c8bdc3826b238d5a9d936c8bd20f7/modules/watermarker.py",
+      "sha256": "48ca1cd729419839ef7790783ade18ed1903a21de55ef6157674cc6437093b71"
+    },
+    "t15_public/app.py": {
+      "source": "https://raw.githubusercontent.com/AbhishekChauhan142/Hybrid-Image-Watermarking-DWT-DCT-SIFT/215f42c8404c8bdc3826b238d5a9d936c8bd20f7/gui/app.py",
+      "sha256": "41d509e8d1d01547d899286d96d93e6552f34a568fef8af037f1917040d18349"
+    }
+  },
+  "perceptual": {
+    "iqapack/vgg16-397923af.pth": {
+      "source": "https://download.pytorch.org/models/vgg16-397923af.pth",
+      "sha256": "397923af8e79cdbb6a7127f12361acd7a2f83e06b05044ddf496e83de57a5bf0"
+    },
+    "iqapack/DISTS_pytorch/weights.pt": {
+      "source": "DISTS-pytorch",
+      "sha256": "f5e65c96230b7f6ca995691647d482237e4cab8a50c5c4a5784f219ef0748218"
+    },
+    "iqapack/lpips/weights/v0.1/vgg.pth": {
+      "source": "lpips",
+      "sha256": "a78928a0af1e5f0fcb1f3b9e8f8c3a2a5a3de244d830ad5c1feddc79b8432868"
+    }
+  }
+}

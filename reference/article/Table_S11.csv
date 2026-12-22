@@ -1,0 +1,44 @@
+parameter,value,note
+hosts,30,"Original sizes in pixels, height x width. See S12 for each host."
+logos,"CICT, CTU","Two separate 64 x 64 binary marks per host, 60 pairs"
+bits,4096,"Distinct payload per embedding, repeated once per selected ROI"
+region,184 x 184,"At most 12 requested. Observed copies per host: 1 on one, 2 on 15, 3 on 14."
+transform,"Haar RDWT, DCT","HL and LH, 2048 bits each, one entry (1,1) per 4 x 4 block, indices from zero"
+embedding_seed,42,ROI index begins at zero. Permutation seed = 42 + index. Inner ratio = 0.
+search_domain,85 to 120,36 integers inclusive. Earliest trial wins ties.
+CTF-5,"85, 102, 120","If 85 leads, add 94 and 89. If 120 leads, add 111 and 116. Otherwise add 94 and 111, nearer the better endpoint first, left on ties."
+Grid,5 or 10,"Uniform spacing including endpoints, nearest integer with ties to even"
+Random,5 or 10,"Optuna RandomSampler, suggest_int, uniform with replacement"
+Brent,5 or 10,"SciPy minimize_scalar, bounded, xatol 0.00001, rounded queries, best observed step"
+TPE,5 or 10,"Optuna TPESampler, suggest_int, two startup trials. Secondary check with ten startup trials."
+search_seeds,42 to 71,"30 paired seeds, one study per method, pair and seed. The first five stochastic trials are the prefix of ten for score comparisons."
+timing_seeds,"42, 43, 44","Separate timed runs per budget, three repetitions, randomized order seed 20261224"
+timing_scope,RAM to RAM,Host and logo available. End with marked image and reference in memory. Excludes file access and receiver decoding.
+decoder_inputs,"clean, JPEG Q80, rotation 30 deg",Attack generation excluded from recipient timer
+selection,"clean, JPEG Q70 and Q50, salt and pepper 0.05, rotation 5 deg, central white square",Side floor(height/2). Seed 20261218 for noise. Equal weights.
+J,"0.5 clip(P/50) + 0.5 clip(C) - 0.20 B - 0.05 max(38-P,0) - 3 max(0.90-C,0)","P, C and B are six-condition means of host-to-received PSNR in dB, NC and fractional BER. Clip to [0,1]."
+targets,0 and 0.001,Gap from the best observed score on all 36 integers. Tolerance 1e-12. No early stopping.
+held_out,8 settings in S16,"Each condition applied once to the same marked image, equal weights, OpenCV BGR uint8, original size"
+inference,30 hosts,"Average seeds then logos within host. Percentile bootstrap 20000, seed 20261224. Holm family of two sign tests."
+frozen_choices_sha256,dfb9d2d91e3f3ef4b5dc0326a4288ebb5e5fdfacad9225c9ac14e94b6598f113,Decisions fixed before the eight settings were scored.
+cpu,Intel(R) Core(TM) i9-14900HX,Timing environment
+cores,24,Timing environment
+logical,32,Timing environment
+ram,33957085184,Bytes
+os,Windows-11-10.0.26300-SP0,Timing environment
+power,Power Scheme GUID: 64a64f24-65b9-4b56-befd-5ec1eaced9b3  (Silent),Timing environment
+python,3.12.10,Timing environment
+opencv,4.14.0,Timing environment
+numpy,2.5.4,Timing environment
+scipy,1.18.1,Timing environment
+pywt,1.8.0,Timing environment
+optuna,3.6.2,Timing environment
+cv_threads,1,Timing environment
+cv_backend,['Parallel framework:            Concurrency'],Timing environment
+clock,"namespace(implementation='QueryPerformanceCounter()', monotonic=True, adjustable=False, resolution=1e-07)",Timing environment
+threads,1,"One process, one OpenCV thread and one thread per BLAS library for timing"
+webp,"['WEBP:                        build (ver decoder: 0x0210, encoder: 0x0210, demux: 0x0107)']",OpenCV WebP build
+SHA256,e9934a93be49317ad0369d4e5e0e6b0a62247be0d01c077ba452f243fe87ca7d,code_wtm01/code_wtm01/models/adaptive_affine.py
+SHA256,904212f5f9dcfa5432109f01818ab9bb01a2233be8d1e9fa02db41af68dfdaaa,code_wtm01/code_wtm01/models/ctf5.py
+SHA256,52e616ba7b5bbe18b3fa5157c319a0df3d6ed01012aa23311eb485dc50d4e333,code_wtm01/code_wtm01/models/watermark_pipeline.py
+SHA256,dd268730afdb4416109d8394c76c36f265b3d72e587956be92a816372c36a2f2,code_wtm01/code_wtm01/scripts/main.py

@@ -1,307 +1,119 @@
-# Project ID: THS-2026-61: Watermarking for Content Authentication and Integrity Verification
+# Robust Semi-Blind Image Watermarking with Adaptive Affine Registration and Region-Specific Bit Permutation
+
+This package contains **configuration D**, 30 host images, the CICT and CTU logos, and the scripts and archived observations for 17 groups of experiments. The [study guide](docs/studies.md) maps the current manuscript tables to commands, input files and output folders.
+
+Start with the CPU example on host `1.1.08`. It searches for the embedding strength separately for each logo, embeds the bits, and recovers them before and after three image transformations.
+
+## Find a result in the manuscript
+
+Section 4.7, Table 27 links the analyses to [31 data records](reference/article/README.md). The identifiers S1 to S31 are stable across both language versions. Start with the result you want to check.
+
+| Manuscript | Data | How to read it |
+|---|---|---|
+| Table 5a | [Capacity](reference/article/Table_5a/summary.csv) | Six payload sizes on the resized hosts |
+| Table 9 | [Host and logo results](reference/article/Table_9.csv) | Selected step, region count, image quality and recovery before attack |
+| Tables 11 to 15 | [Settings](reference/article/Table_S7.csv), [results](reference/article/Table_S9.csv), [groups](reference/article/Table_S8.csv) | Match the attack name across 239 settings. Tables 11 to 14 display 58 of them. |
+| Table 16 | [Lena](reference/article/README_S31.md) | Use the CICT and CTU measurements only |
+| Tables 23 to 25 | [Paired differences](reference/article/Table_S30.csv), [common reference](reference/article/Table_S29.csv) | Compare complete systems and decoders with the same geometric reference separately |
+| Table 37 | [Regional copies](reference/article/Table_37.csv) | Read the region limit together with the observed number of copies |
+
+The reports use the saved inputs in [reference/records](reference/records/). The [study guide](docs/studies.md) explains which report produces each result.
+
+The [verification record](verification/README.md) documents the local checks and explains how to repeat them. Run these commands at the repository root using Python's standard library.
+
+~~~console
+python scripts/verify_article_data.py
+python verification/verify_files.py
+~~~
 
 
+For the distinction between checking saved outputs and repeating experiments from images, see the [study guide](docs/studies.md).
 
-Research-oriented implementation of an adaptive hybrid-domain watermarking framework with Bayesian learning for content authentication and integrity verification under diverse geometric and signal-processing attacks.
+## Quick start on Windows
 
-Core techniques used in the pipeline:
+Use **64-bit CPython 3.12.10**. Extract the archive, open PowerShell in the directory containing this README and run the following commands. The installation needs access to PyPI or a matching wheel cache. No activation or administrator access is required.
 
-- SIFT keypoints for robust ROI localization
-- Entropy-based ROI ranking
-- SWT + DCT + QIM embedding
-- Optional affine correction at extraction
-- Bayesian optimization for alpha tuning
-
-## 1. Repository Goal
-
-This repository targets reproducible experiments for robust watermarking.
-
-Primary goals:
-
-- Evaluate robustness of watermark extraction under diverse attacks.
-- Track imperceptibility and robustness metrics (PSNR, SSIM, NC, BER).
-- Support both image watermark mode and text watermark mode.
-- Provide a baseline research pipeline that can be extended for new attacks, embedding rules, and optimization strategies.
-
-## 2. Repository Structure
-
-```text
-.
-|-- data/
-|   |-- README.md
-|   |-- host_images/                 # host images used as cover images
-|   `-- watermark/                   # watermark assets (default: cict.png)
-|-- models/
-|   |-- README.md
-|   `-- watermark_pipeline.py        # core algorithm + attack/eval flow
-|-- notebooks/
-|   |-- 01_data_preview.ipynb
-|   |-- 02_embedding_steps.ipynb
-|   |-- 03_attack_and_recovery.ipynb
-|   `-- 04_metrics_and_charts.ipynb
-|-- results/
-|   |-- README.md
-|   `-- ...                          # generated outputs
-|-- scripts/
-|   |-- README.md
-|   `-- main.py                      # experiment entry script
-|-- requirements.txt
-`-- README.md
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe -m reproduce doctor
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m reproduce smoke
 ```
 
-## 3. Environment Setup (Starting From Anaconda Base)
+If the Windows launcher is unavailable, use `python -m venv .venv` after checking `python --version`. The wheel hashes in [the dependency lock](requirements/core-win-py312.txt) target Windows x64 and Python 3.12. Other platforms need their own validated wheel set.
 
-Recommended Python version: 3.10 to 3.12.
+## Reproduce a table
 
-### 3.1 Create and activate a clean conda environment
+Run these commands from the extracted directory. The first two list the studies and validate the input pairs and attack catalogue. The last one recalculates the JPEG alignment and coefficient drift statistics for Table 36 from archived observations.
 
-```bash
-conda create -n wm-pipeline python=3.11 -y
-conda activate wm-pipeline
+```powershell
+.\.venv\Scripts\python.exe -m reproduce.studies list
+.\.venv\Scripts\python.exe -m reproduce.studies check
+.\.venv\Scripts\python.exe -m reproduce.studies report jpeg
 ```
 
-### 3.2 Install dependencies
+Use `report all` to rebuild all 17 reports offline. Each invocation creates a separate workspace in `runs/` with logs, status and results. To process images again, see [fresh runs and optional dependencies](docs/studies.md#fresh-runs). The full protocol includes 239 attack conditions. The directory demo below uses a smaller selection.
 
-```bash
-python -m pip install --upgrade pip
-pip install -r requirements.txt
+## Table 5a
+
+Run `python -m reproduce.studies report capacity` to rebuild the table from the saved records in `reference/Table_5a/`. The [capacity guide](docs/capacity.md) describes a four-case image check and a separate command for a full image run. Both use the same configuration D implementation as the main study and select the quantization step separately for each eligible host, logo and size.
+
+## What to expect from the smoke test
+
+The environment check verifies package versions, OpenCV support for SIFT, JPEG and JPEG 2000, protocol constants and all 32 input file hashes. The unit suite contains 23 tests. The smoke test runs one host with each logo and compares the new results with [the saved reference](reference/smoke.json).
+
+| Logo | Selected α | Regions | PSNR (dB) | SSIM | Clean bit errors |
+|---|---:|---:|---:|---:|---:|
+| CICT | 85 | 3 | 40.7700 | 0.9779 | 0 |
+| CTU | 85 | 3 | 40.7505 | 0.9778 | 0 |
+
+PSNR and SSIM compare the marked image with the original host before any attack. Each embedding carries 4,096 distinct bits. The counts below refer to errors in a single recovered logo.
+
+| Condition | CICT | CTU |
+|---|---:|---:|
+| JPEG, quality 70 | 387 | 393 |
+| Salt and pepper, nominal amount 0.05, seed 1001 | 833 | 818 |
+| Rotation, 5 degrees | 0 | 0 |
+
+A successful run ends with `PASS  Both logos match the saved example.` Each run creates a new directory under `runs/` with `metrics.json` and separate `cict/` and `ctu/` folders. Each folder contains the five trial records, the marked image and four recovered logos. The example reads the expected values only after both runs finish. See [the verification notes](docs/verification.md) for tolerances and troubleshooting.
+
+## How the method works
+
+1. SIFT points identify candidate regions. The encoder ranks regions by local entropy and aligns their top left corners to the JPEG grid.
+2. CTF-5 evaluates five integer strengths for each host and logo. The encoder distributes permuted bits across the HL and LH wavelet bands and quantizes coefficient (1, 1) in each selected 4 × 4 DCT block.
+3. The decoder uses reference features to register the received image. When two transforms are eligible, QIM confidence guides the choice. The decoder restores the bit order in each region before combining the votes.
+
+The decoder needs reference SIFT descriptors and keypoints, ordered region positions, the selected strength, payload shape and permutation seed. The original host pixels are not required for extraction. The logo pixels provide the scoring target. See [the worked example](reproduce/example.py) for the exact call sequence.
+
+## Source guide
+
+| File | Purpose |
+|---|---|
+| [configs/paper_d.json](configs/paper_d.json) | Parameters for the reference example |
+| [models/watermark_pipeline.py](models/watermark_pipeline.py) | Region selection, transforms, QIM, extraction, image attacks and metrics |
+| [models/ctf5.py](models/ctf5.py) | Candidate order, objective, noise control and tie handling |
+| [models/adaptive_affine.py](models/adaptive_affine.py) | Transform validity, model selection and robust refinement |
+| [scripts/main.py](scripts/main.py) | Original directory-based demonstration and Excel export |
+| [reproduce/](reproduce/) | Environment check and two-logo smoke test |
+| [tests/](tests/) | Regression tests for registration, strength selection and CPU batching |
+| [data/manifest.csv](data/manifest.csv) | Input identifiers, filenames and SHA256 digests |
+| [docs/source_map.csv](docs/source_map.csv) | Source fingerprints for this package and data table S11 |
+
+## Optional directory demo
+
+For the small check above, use `reproduce smoke`. To run the original demonstration on a folder of your own host images, use the following command with an image-only directory. Omitting `--img-dir` processes all 30 included hosts.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/main.py --help
+.\.venv\Scripts\python.exe scripts/main.py --img-dir "C:\path\to\hosts" --wm-raw data/watermark/cict.png
 ```
 
-### 3.3 Quick dependency check
+The demo writes attack images, recovered logos and CTF-5 records under `results/<host>/` and a workbook at `results/watermark_evaluation_summary.xlsx`. Reusing a host name replaces its output, including the workbook sheet. Move the results to a separate directory before switching logos. The demo has 62 rows per host, including six aliases, one clean case and 55 distinct attacks. It uses one realization per random condition.
 
-```bash
-python -c "import cv2, pywt, scipy, skimage, pandas, matplotlib, openpyxl, optuna; print('OK')"
-```
+The CLI passes a maximum of 12 regions. When calling the lower level embedding functions directly, pass `N=12` explicitly. Their historical default is 16. Optional Bayesian search and text mode are separate from the configuration D image example.
 
-### 3.4 Required packages (from requirements.txt)
+## Data and license
 
-- numpy
-- opencv-contrib-python
-- PyWavelets
-- scipy
-- scikit-image
-- pandas
-- matplotlib
-- openpyxl
-- optuna
-
-## 4. Data Preparation
-
-Place files as follows:
-
-- Host images: data/host_images/
-- Watermark image (default): data/watermark/cict.png
-
-Input recommendations:
-
-- Host images: png, jpg, bmp that OpenCV can read.
-- Watermark image: grayscale-friendly, binary-like logo/text performs best.
-- Use multiple host images with different textures for robust evaluation.
-
-Current repository state:
-
-- No fixed benchmark dataset link is provided yet.
-- Add your own host set or document your dataset source in data/README.md.
-
-## 5. How To Run Experiments
-
-From project root:
-
-```bash
-python scripts/main.py --help
-python scripts/main.py
-```
-
-What scripts/main.py does:
-
-1. Loads all host images from data/host_images.
-2. Optionally optimizes alpha globally/per-image using Bayesian optimization.
-3. Runs embedding and extraction under many attacks.
-4. Saves attacked and recovered outputs.
-5. Writes per-image metric tables to an Excel summary.
-
-## 6. Parameters And Experiment Scenarios
-
-The script now supports command-line flags via argparse.
-
-Main CLI parameters:
-
-- --img-dir: directory containing host images
-- --wm-raw: watermark image path (image mode)
-- --mode: image or text
-- --text-input: watermark text (text mode)
-- --alpha: embedding strength baseline
-- --n: number of selected ROIs
-- --seed: random seed for reproducibility
-- --auto-optimize-alpha-global / --no-auto-optimize-alpha-global
-- --auto-optimize-alpha-per-image / --no-auto-optimize-alpha-per-image
-- --use-affine-correction / --no-use-affine-correction
-- --global-bo-trials: BO trials for global optimization
-- --per-image-bo-trials: BO trials for per-image optimization
-
-CLI examples (copy-paste):
-
-```bash
-# 1) Baseline fixed alpha (no BO)
-python scripts/main.py --no-auto-optimize-alpha-global --no-auto-optimize-alpha-per-image --alpha 100 --n 12 --seed 42
-
-# 2) Global BO only
-python scripts/main.py --auto-optimize-alpha-global --no-auto-optimize-alpha-per-image --global-bo-trials 8
-
-# 3) Per-image BO only (default behavior)
-python scripts/main.py --no-auto-optimize-alpha-global --auto-optimize-alpha-per-image --per-image-bo-trials 10
-
-# 4) Text watermark mode
-python scripts/main.py --mode text --text-input "Can Tho University" --alpha 95 --n 12
-
-# 5) Disable affine correction for ablation
-python scripts/main.py --no-use-affine-correction
-```
-
-Suggested experiment scenarios:
-
-1. Baseline (fixed alpha)
-   - auto_optimize_alpha_global = False
-   - auto_optimize_alpha_per_image = False
-2. Global BO only
-   - auto_optimize_alpha_global = True
-   - auto_optimize_alpha_per_image = False
-3. Per-image BO
-   - auto_optimize_alpha_global = False
-   - auto_optimize_alpha_per_image = True
-4. Watermark modality comparison
-   - MODE = "image" vs MODE = "text"
-5. Geometry handling ablation
-   - run with and without affine correction (requires code toggle)
-
-## 7. Outputs, Main Results, And Figures
-
-Per host image named <host_name>, generated files are stored in:
-
-- results/<host_name>/attack/ (attacked images)
-- results/<host_name>/recover/ (recovered watermark images)
-
-Global summary files:
-
-- results/watermark_binary.jpg
-- results/watermark_evaluation_summary.xlsx
-
-Metrics reported:
-
-- PSNR (image quality)
-- SSIM (structural similarity)
-- NC (watermark similarity)
-- BER (bit error rate)
-
-Current repository state:
-
-- The pipeline exports numeric results to Excel.
-- Pre-generated chart images are not included yet.
-
-How to present key results in your report:
-
-1. Build attack-wise bar charts for NC/BER per host.
-2. Build quality-vs-robustness plots (PSNR vs NC).
-3. Compare scenario pairs (fixed alpha vs BO) using means/std.
-
-## 8. Jupyter Notebook Guidance (Visualization)
-
-Available notebooks:
-
-1. notebooks/01_data_preview.ipynb
-   - visualize host and watermark inputs
-2. notebooks/02_embedding_steps.ipynb
-   - inspect workflow and preview embed/attack/recover outputs
-3. notebooks/03_attack_and_recovery.ipynb
-   - compare attacked images and recovered watermark images
-4. notebooks/04_metrics_and_charts.ipynb
-   - load Excel summary and generate metric charts
-
-How to run notebooks:
-
-```bash
-jupyter notebook
-```
-
-Then open files in the notebooks/ folder and run cells from top to bottom.
-
-Each notebook should include:
-
-- fixed random seed
-- file path assumptions
-- expected output images/tables
-
-## 9. Demo Guidance (Application)
-
-Current repository state:
-
-- Web demo is available for quick usage/testing.
-- Full research experiments are still run locally via scripts/main.py.
-
-Web demo:
-
-- URL: https://sondepzaivn.github.io/Web-For-Watermarking-Images/
-- Purpose: fast interactive demo for watermarking workflow on browser.
-- Recommended use: presentation, quick trial, and qualitative checking.
-
-Suggested web demo flow:
-
-1. Open the deployed page.
-2. Upload/select host image and watermark image.
-3. Run embed/extract actions from the UI.
-4. Inspect visual outputs and compare quality/recovery.
-
-Minimal demo flow:
-
-1. Put one host image in data/host_images/.
-2. Put one watermark in data/watermark/cict.png.
-3. Run python scripts/main.py.
-4. Show attack and recover folders in results/<host_name>/.
-5. Open results/watermark_evaluation_summary.xlsx for metrics.
-
-## 10. Other Utilities And Notes
-
-### 10.1 Reproducibility
-
-- Keep seed fixed.
-- Keep BO options fixed (n_trials, alpha range, thresholds).
-- Keep package versions pinned via requirements.txt.
-
-### 10.2 Troubleshooting
-
-No images found:
-
-- Verify files exist under data/host_images.
-
-SIFT unavailable:
-
-- Ensure opencv-contrib-python is installed in the active environment.
-
-Excel write issues:
-
-- Ensure openpyxl is installed.
-- Close the Excel file before rerunning the script.
-
-### 10.3 Planned Improvements
-
-- Extend CLI with advanced attack/BO threshold controls.
-- Add benchmark dataset references and figure templates.
-
-## 11. Authors
-
-Corresponding author:
-
-- Hai Thanh Nguyen: nthai.cit@ctu.edu.vn
-
-Contributing authors:
-
-- Phuong Ngan Truong Nguyen: phuongb2404957@student.ctu.edu.vn
-- Son Lam Dang: sonb2405134@student.ctu.edu.vn
-- Tan Pham: tanb2303848@student.ctu.edu.vn
-- Khoa Anh Le: khoab2303756@student.ctu.edu.vn
-- Phuong Bich Dang: phuongb2404958@student.ctu.edu.vn
-- Tran Phuong Quang Nguyen: tranb2404970@student.ctu.edu.vn
-
-## 12. License
-
-This project is released under the license specified in the LICENSE file.
+The [MIT license](LICENSE) covers the project code. See [input provenance](data/README.md) for the included evaluation assets. The software license does not grant rights to third-party images or logos.

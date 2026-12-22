@@ -1,0 +1,18 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.tiff binary
+*.zip binary
+*.npz binary
+*.npy binary
+reference/** -text
+data/** -text
+models/** -text
+tests/** -text
+studies/** -text
+reproduce/** -text
+scripts/** -text
+requirements/** -text
+configs/** -text
+requirements.txt -text
+verification/** -text

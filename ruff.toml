@@ -1,0 +1,12 @@
+target-version = "py312"
+line-length = 96
+
+[lint]
+select = ["E4", "E7", "E9", "F"]
+
+[lint.per-file-ignores]
+# The legacy script adds its parent to the import path when invoked by filename.
+"scripts/main.py" = ["E402"]
+
+# Study scripts configure BLAS threads and local import paths before importing the codec.
+"studies/*.py" = ["E402"]

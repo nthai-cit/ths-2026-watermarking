@@ -1,0 +1,4 @@
+[*] Found 1 entropy-optimized ROIs (target N=12).
+embedding eligible distances [0.125, 25.875]
+registration filter eligible distances [0.125, 25.875]
+PASS strict lower and upper bounds. Synthetic keypoints only.

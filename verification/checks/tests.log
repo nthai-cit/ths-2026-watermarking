@@ -1,0 +1,28 @@
+test_consensus_threshold (test_alignment.AlignmentTests.test_consensus_threshold) ... ok
+test_count_locations_only_among_inliers (test_alignment.AlignmentTests.test_count_locations_only_among_inliers) ... ok
+test_ninety_degree_rotation (test_alignment.AlignmentTests.test_ninety_degree_rotation) ... ok
+test_singular_and_nonfinite (test_alignment.AlignmentTests.test_singular_and_nonfinite) ... ok
+test_bad_full_geometry (test_config_d.AdaptiveTests.test_bad_full_geometry) ... ok
+test_known_shear (test_config_d.AdaptiveTests.test_known_shear) ... ok
+test_refinement_preserves_similarity_and_handles_rank_loss (test_config_d.AdaptiveTests.test_refinement_preserves_similarity_and_handles_rank_loss) ... ok
+test_similarity_stays_partial (test_config_d.AdaptiveTests.test_similarity_stays_partial) ... ok
+test_small_consensus_requires_qim (test_config_d.AdaptiveTests.test_small_consensus_requires_qim) ... ok
+test_inverse_permutation_before_vote_and_legacy_order (test_config_d.PayloadTests.test_inverse_permutation_before_vote_and_legacy_order) ... ok
+test_no_features_uses_unwarped_image (test_config_d.PayloadTests.test_no_features_uses_unwarped_image) ... ok
+test_per_roi_payload_and_repeatability (test_config_d.PayloadTests.test_per_roi_payload_and_repeatability) ... ok
+test_qim_prefers_stronger_evidence_and_keeps_primary_on_tie (test_config_d.PayloadTests.test_qim_prefers_stronger_evidence_and_keeps_primary_on_tie) ... ok
+test_boundary_decisions (test_cpu_batch.BatchTests.test_boundary_decisions) ... ok
+test_dct_and_inverse_match_scalar_order (test_cpu_batch.BatchTests.test_dct_and_inverse_match_scalar_order) ... ok
+test_entropy_matches_histogram (test_cpu_batch.BatchTests.test_entropy_matches_histogram) ... ok
+test_partial_last_block (test_cpu_batch.BatchTests.test_partial_last_block) ... ok
+test_preparation_is_reusable (test_cpu_batch.BatchTests.test_preparation_is_reusable) ... ok
+test_cli_defaults_and_baselines (test_ctf5.CTF5Tests.test_cli_defaults_and_baselines) ... ok
+test_no_roi (test_ctf5.CTF5Tests.test_no_roi) ... ok
+test_objective (test_ctf5.CTF5Tests.test_objective) ... ok
+test_order_and_ties (test_ctf5.CTF5Tests.test_order_and_ties) ... ok
+test_padded_input_noise_and_rng (test_ctf5.CTF5Tests.test_padded_input_noise_and_rng) ... ok
+
+----------------------------------------------------------------------
+Ran 23 tests in 0.137s
+
+OK

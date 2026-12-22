@@ -1,27 +1,18 @@
-# Python bytecode and caches
 __pycache__/
 *.py[cod]
-*$py.class
-
-# Virtual environments
 .venv/
 venv/
-env/
-
-# Python tooling caches
 .pytest_cache/
-.mypy_cache/
 .ruff_cache/
-
-# Jupyter
 .ipynb_checkpoints/
-
-# Editor/OS files
 .vscode/
+.idea/
 .DS_Store
 Thumbs.db
-
-# Build/distribution artifacts
+runs/
+assets/
+results/
 build/
 dist/
 *.egg-info/
+!verification/checks/*.log

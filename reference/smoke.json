@@ -1,0 +1,80 @@
+{
+  "cict": {
+    "alpha": 85,
+    "roi_count": 3,
+    "steps": [
+      85,
+      102,
+      120,
+      94,
+      89
+    ],
+    "objective": [
+      0.22804811068720787,
+      0.21619223485355943,
+      0.19745247155632628,
+      0.22372478849331723,
+      0.2246471675725792
+    ],
+    "psnr_db": 40.77002487800729,
+    "ssim": 0.9779277477350883,
+    "marked_sha256": "adbcd8bc5bea4d840608cc74b55ca1ef07db6ae6aeedf3331858c217def92430",
+    "decoded": {
+      "Original_No_Attack": {
+        "errors": 0,
+        "bits_sha256": "43322a08791e78aef9817fc148380cad716740e7bdc7a9a4337dba60057ddd64"
+      },
+      "JPEG_Q70": {
+        "errors": 387,
+        "bits_sha256": "2553fb458f1e89958eb3119f677cbd364fea4b8f66d144cea6716750267239b2"
+      },
+      "SaltPepper_0.05": {
+        "errors": 833,
+        "bits_sha256": "deef97686de30ef85d63d04d5d5b79b67b65a78668721ec8c865e32f58e3447b"
+      },
+      "Rotate_5deg": {
+        "errors": 0,
+        "bits_sha256": "43322a08791e78aef9817fc148380cad716740e7bdc7a9a4337dba60057ddd64"
+      }
+    }
+  },
+  "ctu": {
+    "alpha": 85,
+    "roi_count": 3,
+    "steps": [
+      85,
+      102,
+      120,
+      94,
+      89
+    ],
+    "objective": [
+      0.22785314261588263,
+      0.2168472625228175,
+      0.1925799931545067,
+      0.22471850445860342,
+      0.22627724158638918
+    ],
+    "psnr_db": 40.75049023614535,
+    "ssim": 0.9778300604121345,
+    "marked_sha256": "1c6fb173cdfc07f8db9eedf2a02768a18ea3481b1e42b2ec118cabbb0685ff7f",
+    "decoded": {
+      "Original_No_Attack": {
+        "errors": 0,
+        "bits_sha256": "789e9427962f8ee38dda0700eb943aa211c136fd21b0d7a9d1c2c4321323ef7f"
+      },
+      "JPEG_Q70": {
+        "errors": 393,
+        "bits_sha256": "a7f803182df45af53d11dbd65340cde863dbe5bad1d9986880b4c26cfe9c9b36"
+      },
+      "SaltPepper_0.05": {
+        "errors": 818,
+        "bits_sha256": "067555fe5f09882a2edb03620f49ce61ac209c6a716ca58882e48d2d36e4b0f9"
+      },
+      "Rotate_5deg": {
+        "errors": 0,
+        "bits_sha256": "789e9427962f8ee38dda0700eb943aa211c136fd21b0d7a9d1c2c4321323ef7f"
+      }
+    }
+  }
+}

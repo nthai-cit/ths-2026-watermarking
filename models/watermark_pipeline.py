@@ -1,3 +1,7 @@
+"""Region selection, transform coding, semi-blind recovery and demo evaluation."""
+
+from typing import NamedTuple
+
 import cv2
 import numpy as np
 import pywt
@@ -7,29 +11,47 @@ from scipy.fftpack import dct, idct
 from skimage.metrics import structural_similarity as ssim_func
 import pandas as pd
 
-# --- 1. SCRAMBLING FUNCTIONS ---
+from . import adaptive_affine
+
+# Preserve the public alignment API used by earlier callers and regression tests.
+from .adaptive_affine import (  # noqa: F401
+    AFFINE_SCALE_EPS,
+    MIN_AFFINE_INLIERS,
+    MIN_AFFINE_INLIER_RATIO,
+    MIN_AFFINE_MATCHES,
+    MIN_AFFINE_UNIQUE_POINTS,
+    valid_affine_alignment,
+)
+
+
+# Spatial and payload permutations
 def redistribute_block(block, undo=False):
     m = block.shape[0]
     B = np.zeros_like(block)
     for i in range(1, m + 1):
         for j in range(1, m + 1):
-            # [cite_start]Formula from Equation (16) in the paper [cite: 328-335]
-            new_i = (2*i - 1) % (m + 1)
-            new_j = (2*j - 1) % (m + 1)
+            # Positions use one-based residues. A zero residue indexes the last element.
+            new_i = (2 * i - 1) % (m + 1)
+            new_j = (2 * j - 1) % (m + 1)
             if not undo:
-                B[new_i-1, new_j-1] = block[i-1, j-1]
+                B[new_i - 1, new_j - 1] = block[i - 1, j - 1]
             else:
-                B[i-1, j-1] = block[new_i-1, new_j-1]
+                B[i - 1, j - 1] = block[new_i - 1, new_j - 1]
     return B
+
+
+def _roi_order(length, seed, rank):
+    """Local RNG reproduces the original shuffle without resetting attack noise."""
+    return np.random.RandomState((int(seed) + rank) % (2**32)).permutation(length)
+
 
 def scramble_watermark(wm_bin, seed):
     """Shuffle watermark bit positions using a deterministic seed."""
     flat_wm = wm_bin.flatten()
-    indices = np.arange(len(flat_wm))
-    np.random.seed(seed)
-    np.random.shuffle(indices)
+    indices = _roi_order(len(flat_wm), seed, 0)
     scrambled_wm = flat_wm[indices]
     return scrambled_wm, indices
+
 
 def unscramble_watermark(scrambled_wm, indices, shape):
     """Restore bit positions back to the original image shape."""
@@ -37,33 +59,42 @@ def unscramble_watermark(scrambled_wm, indices, shape):
     unscrambled[indices] = scrambled_wm
     return unscrambled.reshape(shape)
 
-# --- 2. BASIC DCT FUNCTIONS ---
+
+# Transform and region geometry
+
 
 def apply_dct2(block):
-    return dct(dct(block.T, norm='ortho').T, norm='ortho')
+    return dct(dct(block.T, norm="ortho").T, norm="ortho")
+
 
 def apply_idct2(block):
-    return idct(idct(block.T, norm='ortho').T, norm='ortho')
+    return idct(idct(block.T, norm="ortho").T, norm="ortho")
+
 
 def calculate_entropy(roi):
     """Compute Shannon entropy for an image region."""
-    # Convert to a grayscale histogram representation
-    marg = np.histogram(roi, bins=256, range=(0, 255))[0]
-    marg = marg / np.sum(marg) # Estimate probability p(i)
-    marg = marg[marg > 0] # Remove zeros to avoid log issues
+
+    # Each uint8 value maps one-to-one to the original 256 histogram bins.
+    marg = (
+        np.bincount(roi.ravel(), minlength=256)
+        if roi.dtype == np.uint8
+        else np.histogram(roi, bins=256, range=(0, 255))[0]
+    )
+    marg = marg / np.sum(marg)
+    marg = marg[marg > 0]  # Zero-probability bins contribute nothing to entropy.
     return -np.sum(marg * np.log2(marg))
 
-# COEFF_POS = [(1,0), (0,1), (0,2), (1,1), (2,0), (3,0), (2,1), (1,2)]
+
+# Zero-based coordinates within each 4 x 4 DCT block.
 COEFF_POS = [(1, 1)]
 
 JPEG_GRID_SIZE = 8
 SIFT_RATIO_TEST = 0.75
-MIN_AFFINE_MATCHES = 2
-MIN_AFFINE_INLIERS = 4
-MIN_AFFINE_INLIER_RATIO = 0.75
+BENCHMARK_NOISE_SEED = 1001
+
 
 def filter_keypoints_in_annulus(kp, des, cx, cy, inner_radius, safe_radius):
-    """Filter keypoints/descriptors inside a safe annulus region."""
+    """Keep matched keypoints and descriptors strictly between the radial bounds."""
     if kp is None or des is None or len(kp) == 0 or len(des) == 0:
         return [], np.array([])
 
@@ -78,6 +109,7 @@ def filter_keypoints_in_annulus(kp, des, cx, cy, inner_radius, safe_radius):
     if len(safe_des) == 0:
         return safe_kp, np.array([])
     return safe_kp, np.array(safe_des)
+
 
 def align_roi_center_to_jpeg_grid(x, y, half_s, img_w, img_h, grid=JPEG_GRID_SIZE):
     """Align ROI center so its top-left corner lies on an 8x8 JPEG grid."""
@@ -109,52 +141,135 @@ def align_roi_center_to_jpeg_grid(x, y, half_s, img_w, img_h, grid=JPEG_GRID_SIZ
     cy = y0 + half_s
     return cx, cy, x0, y0, x1, y1
 
-# --- 3. WATERMARK EMBEDDING ---
-def embed_watermark(host_bgr, wm_bin, alpha=20.0, N=16, seed=42, inner_ratio=0): 
-    """
-    Embed the watermark into high-entropy ROIs inside an annulus region
-    to reduce data loss under rotation and minimize overlap near the center.
-    """
+
+# Embedding
+# The block permutation is separable. Keep the same zero residue (-1 index)
+# as redistribute_block, including when undoing the permutation.
+_PERM = np.array([((2 * i - 1) % 5 - 1) % 4 for i in range(1, 5)])
+_UNPERM = np.argsort(_PERM)
+
+
+def _block_view(band):
+    h, w = band.shape
+    return band.reshape(h // 4, 4, w // 4, 4).transpose(0, 2, 1, 3)
+
+
+def _block_dct(hl, lh, count):
+    """Row-major blocks, HL then LH, preserving the scalar bit order."""
+    rows, cols = np.divmod(np.arange(count), hl.shape[1] // 4)
+    blocks = np.stack([_block_view(b)[rows, cols] for b in (hl, lh)], axis=1)
+    blocks = blocks.reshape(-1, 4, 4)[:, _UNPERM, :][:, :, _UNPERM]
+    return dct(dct(blocks, axis=1, norm="ortho"), axis=2, norm="ortho")
+
+
+def _put_blocks(hl, lh, coeffs):
+    blocks = idct(idct(coeffs, axis=1, norm="ortho"), axis=2, norm="ortho")
+    blocks = blocks[:, _PERM, :][:, :, _PERM]
+    rows, cols = np.divmod(np.arange(len(blocks) // 2), hl.shape[1] // 4)
+    # Leave unused blocks untouched. Never mutate the cached bands.
+    hl, lh = hl.copy(), lh.copy()
+    _block_view(hl)[rows, cols] = blocks[0::2]
+    _block_view(lh)[rows, cols] = blocks[1::2]
+    return hl, lh
+
+
+def _carrier_indices(length):
+    """Index only the occupied coefficients, including a partial last block."""
+    block, slot = np.divmod(np.arange(length), len(COEFF_POS))
+    row, col = np.asarray(COEFF_POS)[slot].T
+    return block, row, col
+
+
+def _quantize(values, bits, alpha):
+    """Select the nearest QIM reconstruction level for each target bit."""
+    base = 2 * np.floor(np.ceil(values / alpha) / 2) * alpha
+    q1 = np.where(bits == 1, base + 0.5 * alpha, base - 0.5 * alpha)
+    q2 = np.where(bits == 1, base - 1.5 * alpha, base + 1.5 * alpha)
+    return np.where(np.abs(values - q2) < np.abs(values - q1), q2, q1)
+
+
+def _soft_votes(values, alpha):
+    """Weight the sign of each decision by its distance from a quantizer boundary."""
+    scaled = values / alpha
+    hard = np.ceil(scaled) % 2
+    distance = np.abs(values - np.round(scaled) * alpha) / alpha
+    p = np.clip(0.5 + distance, 0.500001, 0.999999)
+    return (2 * hard - 1) * np.log(p / (1 - p))
+
+
+def _roi_layout(length):
+    count = int(np.ceil(length / (2 * len(COEFF_POS))))
+    return count, max(int(np.ceil(np.sqrt(count))) * 4, 32)
+
+
+class EmbeddingPlan(NamedTuple):
+    """Host-specific state shared only across alpha trials for one payload."""
+
+    host: np.ndarray
+    channels: tuple
+    roi_bits: tuple
+    carriers: tuple
+    regions: list
+    selected_des: np.ndarray
+    positions: list
+    safe_des: np.ndarray
+    safe_kp: list
+
+    def render(self, alpha):
+        """Render one candidate without modifying the cached transform coefficients."""
+        if not self.regions:
+            return self.host
+        y, cr, cb = self.channels
+        y = y.copy()
+        for bits, (region, ca, lh, hl, hh, source) in zip(self.roi_bits, self.regions):
+            coeffs = source.copy()
+            coeffs[self.carriers] = _quantize(source[self.carriers], bits, alpha)
+            new_hl, new_lh = _put_blocks(hl, lh, coeffs)
+            roi = pywt.iswt2([(ca, (new_lh, new_hl, hh))], "haar")
+            y[region] = np.round(roi).clip(0, 255)
+        return cv2.cvtColor(cv2.merge([y, cr, cb]), cv2.COLOR_YCrCb2BGR)
+
+
+def embed_watermark(host_bgr, wm_bin, alpha=20.0, N=16, seed=42, inner_ratio=0):
+    """Embed a binary array. The configuration D entry point explicitly passes N=12."""
+    plan = prepare_embedding(host_bgr, wm_bin, N, seed, inner_ratio)
+    return plan.render(alpha), plan.selected_des, plan.positions, plan.safe_des, plan.safe_kp
+
+
+def prepare_embedding(host_bgr, wm_bin, N=16, seed=42, inner_ratio=0):
+    """Find disjoint ROIs and transform the unmodified host once."""
     h_img, w_img = host_bgr.shape[:2]
     cx, cy = w_img // 2, h_img // 2
 
-    scrambled_bits, _ = scramble_watermark(wm_bin, seed)
-    embed_length = len(scrambled_bits)
+    embed_length = wm_bin.size
 
-    # --- COMPUTE ROI SIZE ---
-    bits_per_block = 2 * len(COEFF_POS)
-    num_blocks_needed = int(np.ceil(embed_length / bits_per_block))
-    roi_side = max(int(np.ceil(np.sqrt(num_blocks_needed)) * 4), 32)
-    if roi_side % 2 != 0: roi_side += 1
+    num_blocks_needed, roi_side = _roi_layout(embed_length)
     half_s = roi_side // 2
-
-    # --- DEFINE VALID EMBEDDING REGION (ANNULUS) ---
-    # Outer safe region to reduce data loss under rotation
-    safe_radius = min(cx, cy) - half_s - 10 
-    # Inner exclusion region to reduce overlap and improve spatial distribution
+    # The outer radius reserves half the ROI side and a ten-pixel margin.
+    safe_radius = min(cx, cy) - half_s - 10
+    # Configuration D sets inner_ratio to zero. Only the exact center fails the lower bound.
     inner_radius = min(cx, cy) * inner_ratio
 
     Y, Cr, Cb = cv2.split(cv2.cvtColor(host_bgr, cv2.COLOR_BGR2YCrCb))
     sift = cv2.SIFT_create()
     kp, des = sift.detectAndCompute(Y, None)
-    
+
     if kp is None or len(kp) == 0:
         print("[!] No SIFT keypoints were detected.")
-        return host_bgr, np.array([]), [], np.array([]), []
-
-    # 1. Filter keypoints that lie inside the annulus region
+        kp = []
+    # Keep the full set of reference features for registration before ranking the regions.
     candidate_indices = []
     for i, p in enumerate(kp):
-        dist = np.sqrt((p.pt[0] - cx)**2 + (p.pt[1] - cy)**2)
-        # Condition: outside inner_radius and inside safe_radius
+        dist = np.sqrt((p.pt[0] - cx) ** 2 + (p.pt[1] - cy) ** 2)
         if inner_radius < dist < safe_radius:
             candidate_indices.append(i)
 
     safe_kp_orig = [kp[i] for i in candidate_indices]
     safe_des_orig = des[candidate_indices] if len(candidate_indices) > 0 else np.array([])
-            
-    # 2. Score ROI candidates by entropy
+
+    # Rank candidate regions by luminance entropy.
     scored_candidates = []
+    entropy_by_origin = {}
     for idx in candidate_indices:
         p = kp[idx]
         x, y = int(round(p.pt[0])), int(round(p.pt[1]))
@@ -162,19 +277,18 @@ def embed_watermark(host_bgr, wm_bin, alpha=20.0, N=16, seed=42, inner_ratio=0):
         if aligned is None:
             continue
         ax, ay, x0, y0, x1, y1 = aligned
-        
-        # Probe the ROI candidate
+
         roi_test = Y[y0:y1, x0:x1]
-        
-        # Ensure ROI stays fully inside image boundaries
+
         if roi_test.shape[0] == roi_side and roi_test.shape[1] == roi_side:
-            entropy_val = calculate_entropy(roi_test)
+            if (x0, y0) not in entropy_by_origin:
+                entropy_by_origin[x0, y0] = calculate_entropy(roi_test)
+            entropy_val = entropy_by_origin[x0, y0]
             scored_candidates.append((idx, entropy_val, ax, ay, x0, y0, x1, y1))
 
-    # Sort candidates by entropy from high to low
     scored_candidates = sorted(scored_candidates, key=lambda x: x[1], reverse=True)
 
-    # 3. Select non-overlapping ROIs
+    # Accept disjoint regions in descending order of entropy.
     selected_kp = []
     selected_des_list = []
 
@@ -183,19 +297,26 @@ def embed_watermark(host_bgr, wm_bin, alpha=20.0, N=16, seed=42, inner_ratio=0):
     for idx, entropy, cand_x, cand_y, x0, y0, x1, y1 in scored_candidates:
         if len(selected_kp) >= target_roi:
             break
-            
+
         is_overlapping = False
         for accepted_p in selected_kp:
             acc_x, acc_y = accepted_p.pt
-            # Check whether the new ROI overlaps any accepted ROI
+            # Test overlap in the aligned image coordinates.
             if abs(cand_x - acc_x) < roi_side and abs(cand_y - acc_y) < roi_side:
                 is_overlapping = True
                 break
-        
+
         if not is_overlapping:
             kp_src = kp[idx]
-            aligned_kp = cv2.KeyPoint(float(cand_x), float(cand_y), kp_src.size,
-                                      kp_src.angle, kp_src.response, kp_src.octave, kp_src.class_id)
+            aligned_kp = cv2.KeyPoint(
+                float(cand_x),
+                float(cand_y),
+                kp_src.size,
+                kp_src.angle,
+                kp_src.response,
+                kp_src.octave,
+                kp_src.class_id,
+            )
             selected_kp.append(aligned_kp)
             selected_des_list.append(des[idx])
 
@@ -203,214 +324,144 @@ def embed_watermark(host_bgr, wm_bin, alpha=20.0, N=16, seed=42, inner_ratio=0):
 
     if len(selected_kp) == 0:
         print("[!] Warning: no valid ROI remained after entropy filtering.")
-        return host_bgr, np.array([]), [], safe_des_orig, safe_kp_orig
-
     selected_des = np.array(selected_des_list)
 
-    # 4. Embed watermark bits (SWT + DCT + QIM)
+    regions = []
     for p in selected_kp:
-        x, y = int(p.pt[0]), int(p.pt[1])
-        aligned = align_roi_center_to_jpeg_grid(x, y, half_s, w_img, h_img)
-        if aligned is None:
-            continue
-        x, y, x0, y0, x1, y1 = aligned
-        roi = Y[y0:y1, x0:x1].astype(np.float64)
-        
-        # One-level SWT decomposition
-        coeffs = pywt.swt2(roi, 'haar', level=1)
-        cA, (lh, hl, hh) = coeffs[0]
-        
-        idx_bit = 0
-        # Iterate over 4x4 blocks in HL and LH subbands
-        for i in range(0, hl.shape[0], 4):
-            for j in range(0, hl.shape[1], 4):
-                if idx_bit >= embed_length: break
-                
-                for band in [hl, lh]:
-                    # Redistribute block elements
-                    block_sorted = redistribute_block(band[i:i+4, j:j+4], undo=False)
-                    # Apply DCT
-                    b_dct = apply_dct2(block_sorted)
-                    
-                    for pos_coeff in COEFF_POS:
-                        if idx_bit < embed_length:
-                            val = b_dct[pos_coeff]
-                            bit = scrambled_bits[idx_bit]
-                            step = alpha
-                            
-                            # QIM quantization
-                            k = np.floor(np.ceil(val / step) / 2)
-                            if bit == 1: 
-                                q1, q2 = 2*k*step + 0.5*step, 2*k*step - 1.5*step
-                            else: 
-                                q1, q2 = 2*k*step - 0.5*step, 2*k*step + 1.5*step
-                            
-                            b_dct[pos_coeff] = q2 if abs(val - q2) < abs(val - q1) else q1
-                            idx_bit += 1
-                            
-                    # Inverse transform
-                    band[i:i+4, j:j+4] = redistribute_block(apply_idct2(b_dct), undo=True)
-        
-        # Reconstruct image after SWT
-        new_coeffs = [(cA, (lh, hl, hh))]
-        Y[y0:y1, x0:x1] = np.round(pywt.iswt2(new_coeffs, 'haar')).clip(0, 255)
+        x, y = map(int, p.pt)
+        _, _, x0, y0, x1, y1 = align_roi_center_to_jpeg_grid(x, y, half_s, w_img, h_img)
+        region = np.s_[y0:y1, x0:x1]
+        ca, (lh, hl, hh) = pywt.swt2(Y[region].astype(np.float64), "haar", level=1)[0]
+        regions.append((region, ca, lh, hl, hh, _block_dct(hl, lh, num_blocks_needed)))
+    flat = wm_bin.ravel()
+    roi_bits = tuple(flat[_roi_order(embed_length, seed, i)] for i in range(len(regions)))
+    return EmbeddingPlan(
+        host_bgr,
+        (Y, Cr, Cb),
+        roi_bits,
+        _carrier_indices(embed_length),
+        regions,
+        selected_des,
+        selected_kp,
+        safe_des_orig,
+        safe_kp_orig,
+    )
 
-    watermarked = cv2.cvtColor(cv2.merge([Y, Cr, Cb]), cv2.COLOR_YCrCb2BGR)
-    return watermarked, selected_des, selected_kp, safe_des_orig, safe_kp_orig
 
-# --- 4. WATERMARK EXTRACTION ---
-def extract_watermark(wat_bgr, safe_des_orig, safe_kp_orig, alpha, list_pos, wm_shape, seed,
-                      use_affine_correction=False, inner_ratio=0):
-    """
-    Extract watermark bits with optional geometric correction:
-    - If enough matches are available, use affine correction (rotation + scale + RANSAC).
-    - Otherwise continue with direct extraction.
-    """
-    sift = cv2.SIFT_create()
-    Y, _, _ = cv2.split(cv2.cvtColor(wat_bgr, cv2.COLOR_BGR2YCrCb))
-    kp_att, des_att = sift.detectAndCompute(Y, None)
-    
-    h, w = wat_bgr.shape[:2]
-    cx, cy = w / 2, h / 2 # Absolute image center
-    
-    corrected_img = wat_bgr.copy()
-    attack_angle = 0.0
+# Registration, coefficient recovery and bit decisions
+def _registration_candidates(image, descriptors, keypoints, half_s, inner_ratio):
+    """Find matches once for both geometric models."""
+    if (
+        descriptors is None
+        or keypoints is None
+        or len(descriptors) < MIN_AFFINE_MATCHES
+        or len(keypoints) < MIN_AFFINE_MATCHES
+    ):
+        return None, None
+    h, w = image.shape[:2]
+    luminance = cv2.cvtColor(image, cv2.COLOR_BGR2YCrCb)[:, :, 0].copy()
+    kp, des = cv2.SIFT_create().detectAndCompute(luminance, None)
+    radius = min(w / 2, h / 2)
+    kp, des = filter_keypoints_in_annulus(
+        kp, des, w / 2, h / 2, radius * inner_ratio, radius - half_s - 10
+    )
+    if len(des) < 2:
+        return None, None
+    pairs = cv2.BFMatcher(cv2.NORM_L2).knnMatch(descriptors, des, k=2)
+    good = [
+        pair[0]
+        for pair in pairs
+        if len(pair) == 2 and pair[0].distance < SIFT_RATIO_TEST * pair[1].distance
+    ]
+    src = np.float32([keypoints[m.queryIdx].pt for m in good]).reshape(-1, 1, 2)
+    dst = np.float32([kp[m.trainIdx].pt for m in good]).reshape(-1, 1, 2)
+    return adaptive_affine.candidates(src, dst)
 
-    # Recompute ROI size to match the safe-radius used during embedding.
-    embed_length = np.prod(wm_shape)
-    bits_per_block = 2 * len(COEFF_POS)
-    num_blocks_needed = int(np.ceil(embed_length / bits_per_block))
-    roi_side = max(int(np.ceil(np.sqrt(num_blocks_needed)) * 4), 32)
-    if roi_side % 2 != 0:
-        roi_side += 1
-    half_s = roi_side // 2
 
-    safe_radius = min(cx, cy) - half_s - 10
-    inner_radius = min(cx, cy) * inner_ratio
-
-    if use_affine_correction and (safe_des_orig is None or len(safe_des_orig) < MIN_AFFINE_MATCHES or safe_kp_orig is None or len(safe_kp_orig) < MIN_AFFINE_MATCHES):
-        print(f"[!] Insufficient original safe-radius SIFT data (minimum {MIN_AFFINE_MATCHES} required).")
-        return np.zeros(wm_shape, dtype=np.uint8)
-
-    if use_affine_correction and des_att is not None and len(des_att) > 0:
-        kp_att_safe, des_att_safe = filter_keypoints_in_annulus(
-            kp_att, des_att, cx, cy, inner_radius, safe_radius
+def _received_coefficients(image, matrix, regions, num_blocks, carriers):
+    if matrix is not None:
+        h, w = image.shape[:2]
+        image = cv2.warpAffine(
+            image,
+            cv2.invertAffineTransform(matrix),
+            (w, h),
+            flags=cv2.INTER_LANCZOS4,
+            borderValue=(255, 255, 255),
         )
-        print(f"[*] SIFT safe-radius: original={len(safe_kp_orig)} | attacked={len(kp_att_safe)}")
+    y = cv2.cvtColor(image, cv2.COLOR_BGR2YCrCb)[:, :, 0]
+    values = []
+    for region in regions:
+        _, (lh, hl, _) = pywt.swt2(y[region].astype(float), "haar", level=1)[0]
+        values.append(_block_dct(hl, lh, num_blocks)[carriers])
+    return np.stack(values)
 
-        if des_att_safe is not None and len(des_att_safe) > 0:
-            bf = cv2.BFMatcher(cv2.NORM_L2)
-            raw_matches = bf.knnMatch(safe_des_orig, des_att_safe, k=2)
 
-            good_matches = []
-            for m_n in raw_matches:
-                if len(m_n) == 2:
-                    m, n = m_n
-                    if m.distance < SIFT_RATIO_TEST * n.distance:
-                        good_matches.append(m)
+def _qim_confidence(values, alpha):
+    scaled = values / alpha
+    return float(2 * np.mean(np.abs(scaled - np.rint(scaled))))
 
-            print(f"[*] Good matches found in safe-radius: {len(good_matches)}")
 
-            if len(good_matches) >= MIN_AFFINE_MATCHES:
-                src_pts = np.float32([safe_kp_orig[m.queryIdx].pt for m in good_matches]).reshape(-1, 1, 2)
-                dst_pts = np.float32([kp_att_safe[m.trainIdx].pt for m in good_matches]).reshape(-1, 1, 2)
+def extract_watermark(
+    wat_bgr,
+    safe_des_orig,
+    safe_kp_orig,
+    alpha,
+    list_pos,
+    wm_shape,
+    seed,
+    use_affine_correction=True,
+    inner_ratio=0,
+    *,
+    shared_permutation=False,
+):
+    """Decode configuration D using ordered ROI positions and the reference SIFT data.
 
-                M_affine, inlier_mask = cv2.estimateAffinePartial2D(
-                    src_pts,
-                    dst_pts,
-                    method=cv2.RANSAC,
-                    ransacReprojThreshold=5.0
-                )
-
-                if M_affine is not None:
-                    inlier_count = int(np.sum(inlier_mask)) if inlier_mask is not None else 0
-                    inlier_ratio = inlier_count / max(len(good_matches), 1)
-
-                    if inlier_count >= MIN_AFFINE_INLIERS and inlier_ratio >= MIN_AFFINE_INLIER_RATIO:
-                        raw_rot_rad = np.arctan2(M_affine[1, 0], M_affine[0, 0])
-                        attack_angle = np.degrees(raw_rot_rad)
-                        M_inv = cv2.invertAffineTransform(M_affine)
-                        corrected_img = cv2.warpAffine(
-                            wat_bgr,
-                            M_inv,
-                            (w, h),
-                            flags=cv2.INTER_LANCZOS4,
-                            borderValue=(255, 255, 255)
-                        )
-                    else:
-                        print(
-                            f"[!] Affine rejected: inlier={inlier_count}/{len(good_matches)} "
-                            f"(ratio={inlier_ratio:.2f}), requires >= {MIN_AFFINE_INLIERS} and >= {MIN_AFFINE_INLIER_RATIO:.2f}."
-                        )
-                else:
-                    print("[!] Could not estimate an affine matrix from safe-radius matches.")
-            else:
-                print(f"[!] Good safe-radius matches < {MIN_AFFINE_MATCHES}, skipping affine correction.")
-        else:
-            print("[!] No SIFT descriptors in the attacked safe-radius region.")
-    elif not use_affine_correction:
-        print("[*] Affine correction: OFF")
-
-    print(f" [Rot: {attack_angle:>6.2f}°] ", end="")
-
-    # --- BIT EXTRACTION STAGE ---
-    Y_corr, _, _ = cv2.split(cv2.cvtColor(corrected_img, cv2.COLOR_BGR2YCrCb))
-    embed_length = np.prod(wm_shape)
-    _, scramble_indices = scramble_watermark(np.zeros(wm_shape), seed)
-
-    extracted_llr_list = []
-    for p_orig in list_pos:
-        x, y = int(p_orig.pt[0]), int(p_orig.pt[1])
-        aligned = align_roi_center_to_jpeg_grid(x, y, half_s, Y_corr.shape[1], Y_corr.shape[0])
-        if aligned is None:
-            continue
-        x, y, x0, y0, x1, y1 = aligned
-            
-        roi = Y_corr[y0:y1, x0:x1].astype(np.float64)
-        coeffs = pywt.swt2(roi, 'haar', level=1)
-        cA, (lh, hl, hh) = coeffs[0]
-        
-        bit_llr = []
-        idx_bit = 0 
-        for i in range(0, hl.shape[0], 4):
-            for j in range(0, hl.shape[1], 4):
-                if idx_bit >= embed_length: break
-                for band in [hl, lh]:
-                    block_sorted = redistribute_block(band[i:i+4, j:j+4], undo=False)
-                    b_dct = apply_dct2(block_sorted)
-                    for pos_coeff in COEFF_POS:
-                        if idx_bit < embed_length:
-                            val = b_dct[pos_coeff]
-                            # Compute a hard bit, then accumulate soft evidence instead of hard voting.
-                            hard_bit = int(np.ceil(val / alpha)) % 2
-
-                            # Confidence from distance to nearest quantization threshold:
-                            # r = |c - c_hat| / Delta, with c_hat as nearest threshold and Delta = alpha.
-                            c_hat = np.round(val / alpha) * alpha
-                            r = np.abs(val - c_hat) / alpha
-
-                            # Map r -> correctness probability p in [0.5, 1.0), then convert to log-likelihood ratio.
-                            eps = 1e-6
-                            p_correct = np.clip(0.5 + r, 0.5 + eps, 1.0 - eps)
-                            llr = np.log(p_correct / (1.0 - p_correct))
-
-                            # Bit=1 contributes positive LLR, bit=0 contributes negative LLR.
-                            bit_llr.append(llr if hard_bit == 1 else -llr)
-                            idx_bit += 1
-        extracted_llr_list.append(bit_llr)
-
-    if not extracted_llr_list:
+    Set shared_permutation for payloads embedded with one order across all ROIs.
+    Disabling affine correction keeps the payload order and skips registration.
+    """
+    length = int(np.prod(wm_shape))
+    num_blocks, side = _roi_layout(length)
+    h, w = wat_bgr.shape[:2]
+    regions, ranks = [], []
+    for rank, point in enumerate(list_pos):
+        x, y = map(int, point.pt)
+        aligned = align_roi_center_to_jpeg_grid(x, y, side // 2, w, h)
+        if aligned is not None:
+            _, _, left, top, right, bottom = aligned
+            regions.append(np.s_[top:bottom, left:right])
+            ranks.append(rank)
+    if not regions:
         return np.zeros(wm_shape, dtype=np.uint8)
 
-    # Soft voting: sum log-likelihood across ROIs for each bit.
-    llr_array = np.array(extracted_llr_list)
-    final_bits = (np.sum(llr_array, axis=0) >= 0).astype(np.uint8)
-    
-    return unscramble_watermark(final_bits, scramble_indices, wm_shape)
+    primary = alternative = None
+    if use_affine_correction:
+        primary, alternative = _registration_candidates(
+            wat_bgr, safe_des_orig, safe_kp_orig, side // 2, inner_ratio
+        )
+    indices = _carrier_indices(length)
+    values = _received_coefficients(wat_bgr, primary, regions, num_blocks, indices)
+    # The watermark bits are unknown here. Compare distances to QIM boundaries instead.
+    if alternative is not None:
+        other = _received_coefficients(wat_bgr, alternative, regions, num_blocks, indices)
+        if _qim_confidence(other, alpha) > _qim_confidence(values, alpha):
+            values = other
 
-# --- 6. ATTACK FUNCTIONS ---
+    # Restore watermark coordinates separately before pooling each ROI's evidence.
+    votes = _soft_votes(values, alpha)
+    restored = np.empty_like(votes)
+    for i, rank in enumerate(ranks):
+        order = _roi_order(length, seed, 0 if shared_permutation else rank)
+        restored[i, order] = votes[i]
+    return (restored.sum(axis=0) >= 0).astype(np.uint8).reshape(wm_shape)
+
+
+# Image transformations for the demonstration benchmark
+
 
 def attack_salt_pepper(img, amount=0.01):
+    # Table S7 uses ceil(amount * H * W * 3 / 2) draws per polarity, with replacement.
+    # randint excludes its upper bound. In BGR images this samples B and G only
+    # and skips the last row and column. Pepper overwrites salt on a repeated index.
     out = img.copy()
     num_salt = np.ceil(amount * img.size * 0.5)
     coords = [np.random.randint(0, i - 1, int(num_salt)) for i in img.shape]
@@ -420,19 +471,24 @@ def attack_salt_pepper(img, amount=0.01):
     out[tuple(coords)] = 0
     return out
 
+
 def attack_jpeg(img, quality=50):
     encode_param = [int(cv2.IMWRITE_JPEG_QUALITY), quality]
-    _, encimg = cv2.imencode('.jpg', img, encode_param)
+    _, encimg = cv2.imencode(".jpg", img, encode_param)
     return cv2.imdecode(encimg, 1)
+
 
 def attack_gaussian_filter(img, size=3, sigma=0.1):
     return cv2.GaussianBlur(img, (size, size), sigma)
 
+
 def attack_median_filter(img, size=3):
     return cv2.medianBlur(img, size)
 
+
 def attack_average_filter(img, size=3):
     return cv2.blur(img, (size, size))
+
 
 def attack_sharpening(img, amount=0.01):
     """Unsharp masking with a small gain to emulate mild sharpening."""
@@ -441,10 +497,12 @@ def attack_sharpening(img, amount=0.01):
     sharpened = cv2.addWeighted(img, 1.0 + gain, blurred, -gain, 0)
     return np.clip(sharpened, 0, 255).astype(np.uint8)
 
+
 def attack_rotation(img, angle=5):
     h, w = img.shape[:2]
     M = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1)
     return cv2.warpAffine(img, M, (w, h), borderValue=(255, 255, 255))
+
 
 def attack_cropping_corner(img, percent=25):
     out = img.copy()
@@ -453,24 +511,30 @@ def attack_cropping_corner(img, percent=25):
     out[0:side, 0:side] = 255
     return out
 
+
 def attack_center_cropping(img, percent=50):
+    """Mask a central square in white while retaining the original canvas size."""
     out = img.copy()
     h, w = img.shape[:2]
     side = int(np.sqrt(percent / 100) * h)
     start_h, start_w = (h - side) // 2, (w - side) // 2
-    out[start_h:start_h + side, start_w:start_w + side] = 255
+    out[start_h : start_h + side, start_w : start_w + side] = 255
     return out
+
 
 def attack_scaling(img, factor=0.9):
     h, w = img.shape[:2]
     res = cv2.resize(img, (int(w * factor), int(h * factor)))
     return cv2.resize(res, (w, h))
 
+
 def attack_brightness(img, value=50):
     return cv2.convertScaleAbs(img, alpha=1, beta=value)
 
+
 def attack_contrast(img, factor=1.2):
     return cv2.convertScaleAbs(img, alpha=factor, beta=0)
+
 
 def attack_brightness_adjustment(img, factor=1.5):
     """Brightness scaling in HSV value channel."""
@@ -478,37 +542,35 @@ def attack_brightness_adjustment(img, factor=1.5):
     hsv[:, :, 2] = np.clip(hsv[:, :, 2] * factor, 0, 255)
     return cv2.cvtColor(hsv.astype(np.uint8), cv2.COLOR_HSV2BGR)
 
+
 def attack_speckle_noise(img, sigma=0.01):
     """Speckle (multiplicative) noise, common in radar/medical imaging."""
     noise = np.random.normal(0, sigma, img.shape)
     out = img.astype(np.float64) + img.astype(np.float64) * noise
     return np.clip(out, 0, 255).astype(np.uint8)
 
+
 def attack_gamma_correction(img, gamma=1.2):
     """Gamma correction for nonlinear brightness transformation."""
     invGamma = 1.0 / gamma
-    table = np.array([((i / 255.0) ** invGamma) * 255 for i in np.arange(0, 256)]).astype("uint8")
+    table = np.array([((i / 255.0) ** invGamma) * 255 for i in np.arange(0, 256)]).astype(
+        "uint8"
+    )
     return cv2.LUT(img, table)
 
+
 def attack_jpeg2000(img):
-    """
-    JPEG2000 compression, an important robustness test in the paper [cite: 534, 549, 851].
-    Compression ratio (CR) is typically in the range 2 to 10 [cite: 549].
-    """
-    # OpenCV supports .jp2 encoding if jasper/openjpeg is available.
-    # Note: OpenCV does not expose 'compression_ratio' directly for JP2 like JPEG quality,
-    # so this is approximated with a basic encode/decode cycle.
-    _, encimg = cv2.imencode('.jp2', img)
+    """Round-trip the image through the default OpenCV JPEG 2000 codec."""
+    _, encimg = cv2.imencode(".jp2", img)
     return cv2.imdecode(encimg, 1)
 
+
 def attack_histogram_equalization(img):
-    """
-    Histogram equalization to test robustness under illumination redistribution [cite: 493, 625, 850].
-    """
+    """Equalize the luminance histogram while preserving the chroma channels."""
     img_yuv = cv2.cvtColor(img, cv2.COLOR_BGR2YCrCb)
-    # Apply only on the Y (luminance) channel to limit color distortion
     img_yuv[:, :, 0] = cv2.equalizeHist(img_yuv[:, :, 0])
     return cv2.cvtColor(img_yuv, cv2.COLOR_YCrCb2BGR)
+
 
 def attack_histogram_equalization_blend(img, blend=0.5):
     """Blend original luminance with equalized luminance."""
@@ -518,7 +580,7 @@ def attack_histogram_equalization_blend(img, blend=0.5):
 
 
 def get_attack_scenarios():
-    """Standard attack scenarios used for evaluation."""
+    """Return the demo cases in workbook order, including six legacy aliases."""
     return [
         ("Original_No_Attack", lambda x: x),
         ("No Attack", lambda x: x),
@@ -581,18 +643,35 @@ def get_attack_scenarios():
         ("Gamma_0.8", lambda x: attack_gamma_correction(x, 0.8)),
         ("JPEG2000", lambda x: attack_jpeg2000(x)),
         ("HistogramEqualization_0.5", lambda x: attack_histogram_equalization_blend(x, 0.5)),
-        ("HistogramEqualization", lambda x: attack_histogram_equalization(x))
+        ("HistogramEqualization", lambda x: attack_histogram_equalization(x)),
     ]
 
 
-def optimize_alpha_bayesian(host_paths, wm_raw_path, MODE, text_input, N, seed,
-                            use_affine_correction=False, alpha_min=40.0, alpha_max=180.0,
-                            n_trials=30, psnr_min=30.0, ssim_min=None, nc_min=0.85,
-                            weight_psnr=0.45, weight_nc=0.55, weight_ber=0.20,
-                            psnr_ref=50.0, psnr_penalty=0.05, nc_penalty=3.0,
-                            ssim_penalty=8.0,
-                            attack_names=None, random_seed=42):
-    """Optimize alpha with Bayesian Optimization (Optuna/TPE)."""
+def optimize_alpha_bayesian(
+    host_paths,
+    wm_raw_path,
+    MODE,
+    text_input,
+    N,
+    seed,
+    use_affine_correction=False,
+    alpha_min=40.0,
+    alpha_max=180.0,
+    n_trials=30,
+    psnr_min=30.0,
+    ssim_min=None,
+    nc_min=0.85,
+    weight_psnr=0.45,
+    weight_nc=0.55,
+    weight_ber=0.20,
+    psnr_ref=50.0,
+    psnr_penalty=0.05,
+    nc_penalty=3.0,
+    ssim_penalty=8.0,
+    attack_names=None,
+    random_seed=42,
+):
+    """Run the optional Optuna baseline. The default image workflow uses CTF-5."""
     try:
         optuna = importlib.import_module("optuna")
     except ImportError:
@@ -652,7 +731,9 @@ def optimize_alpha_bayesian(host_paths, wm_raw_path, MODE, text_input, N, seed,
             if host is None:
                 continue
 
-            wat, _, pos, safe_des_orig, safe_kp_orig = embed_watermark(host, wm, alpha_val, N, seed)
+            wat, _, pos, safe_des_orig, safe_kp_orig = embed_watermark(
+                host, wm, alpha_val, N, seed
+            )
             if len(pos) == 0:
                 continue
 
@@ -731,52 +812,54 @@ def optimize_alpha_bayesian(host_paths, wm_raw_path, MODE, text_input, N, seed,
     return best_alpha, best_score, study
 
 
+# Text framing and evaluation
 
-
-# --- 7. EVALUATION FUNCTIONS ---
 
 def text_to_bin_image(text):
     """Convert text to bits and repeat each bit 3x for robustness."""
-    # 1. Convert text to a bit string
-    bits = ''.join(format(ord(c), '08b') for c in text)
-    
-    # 2. Redundancy (3x) for error tolerance
-    robust_bits = ''.join(b*3 for b in bits)
+    bits = "".join(format(ord(c), "08b") for c in text)
+
+    # Adjacent triplets are decoded by majority vote.
+    robust_bits = "".join(b * 3 for b in bits)
     bit_array = np.array([int(b) for b in robust_bits], dtype=np.uint8)
-    
-    # 3. Compute a suitable square matrix size
+
     num_bits = len(bit_array)
     side = int(np.ceil(np.sqrt(num_bits)))
-    if side % 4 != 0: side = ((side // 4) + 1) * 4
-    side = max(side, 32) # Minimum size is 32x32
-    
-    # 4. Padding
+    if side % 4 != 0:
+        side = ((side // 4) + 1) * 4
+    side = max(side, 32)  # Minimum size is 32x32
+
     total_pixels = side * side
-    bit_array = np.pad(bit_array, (0, total_pixels - len(bit_array)), 'constant')
-    
-    print(f"[*] Text '{text[:10]}...' -> embed {len(bits)} raw bits (total protected bits: {num_bits}) -> matrix {side}x{side}")
+    bit_array = np.pad(bit_array, (0, total_pixels - len(bit_array)), "constant")
+
+    print(
+        f"[*] Text '{text[:10]}...' -> embed {len(bits)} raw bits (total protected bits: {num_bits}) -> matrix {side}x{side}"
+    )
     return bit_array.reshape((side, side))
+
 
 def bin_image_to_text(bin_img):
     """Decode bits using majority voting over triplets."""
     bits = bin_img.flatten()
     decoded_bits = []
-    
-    # Group into triplets and take the majority value
+
     for i in range(0, len(bits), 3):
-        triplet = bits[i:i+3]
-        if len(triplet) < 3: break
+        triplet = bits[i : i + 3]
+        if len(triplet) < 3:
+            break
         decoded_bits.append(1 if np.sum(triplet) >= 2 else 0)
-    
-    # Convert bit stream back to characters
+
     chars = []
     for i in range(0, len(decoded_bits), 8):
-        byte = decoded_bits[i:i+8]
-        if len(byte) < 8: break
-        char_code = int(''.join(map(str, byte)), 2)
-        if char_code == 0: break # Stop at padding
+        byte = decoded_bits[i : i + 8]
+        if len(byte) < 8:
+            break
+        char_code = int("".join(map(str, byte)), 2)
+        if char_code == 0:
+            break  # Stop at padding
         chars.append(chr(char_code))
     return "".join(chars)
+
 
 def evaluate(orig, wat, wm, ext_wm):
     psnr = cv2.PSNR(orig, wat)
@@ -786,7 +869,7 @@ def evaluate(orig, wat, wm, ext_wm):
     ext_bin = (ext_wm > 0).astype(np.float64)
 
     numerator = np.sum(wm_bin * ext_bin)
-    denominator = np.sqrt(np.sum(wm_bin ** 2) * np.sum(ext_bin ** 2))
+    denominator = np.sqrt(np.sum(wm_bin**2) * np.sum(ext_bin**2))
     nc = numerator / (denominator + 1e-12)
 
     ber = np.sum(wm_bin != ext_bin) / wm_bin.size
@@ -801,24 +884,25 @@ def pad_watermark(wm, color=255):
         side = ((side // 4) + 1) * 4
     pad_h = side - h
     pad_w = side - w
-    padded_wm = cv2.copyMakeBorder(wm, 0, pad_h, 0, pad_w,
-                                   cv2.BORDER_CONSTANT, value=color)
+    padded_wm = cv2.copyMakeBorder(wm, 0, pad_h, 0, pad_w, cv2.BORDER_CONSTANT, value=color)
     return padded_wm, (h, w)
 
 
-# --- 8. MAIN EXECUTION ---
+# Single-host benchmark and file export
 
-def main(host_path, wm_raw_path, MODE, text_input, alpha_val, N, seed, use_affine_correction=False):
+
+def main(
+    host_path, wm_raw_path, MODE, text_input, alpha_val, N, seed, use_affine_correction=True
+):
+    """Write the image pairs and a workbook sheet for one host at a fixed strength."""
     host = cv2.imread(host_path)
-    
-    # Host image name (without extension)
+
     host_name = os.path.splitext(os.path.basename(host_path))[0]
-    
-    # Create result/<host_name>/attack and result/<host_name>/recover folders
+
     result_base = os.path.join("results", host_name)
     attack_dir = os.path.join(result_base, "attack")
     recover_dir = os.path.join(result_base, "recover")
-    
+
     os.makedirs(attack_dir, exist_ok=True)
     os.makedirs(recover_dir, exist_ok=True)
     print(f"[+] Created directory: {attack_dir}")
@@ -826,34 +910,28 @@ def main(host_path, wm_raw_path, MODE, text_input, alpha_val, N, seed, use_affin
     print(f"[*] Affine correction mode: {'ON' if use_affine_correction else 'OFF'}")
 
     if MODE == "text":
-            # Convert input text into a binary watermark image
-            wm_bin_raw = text_to_bin_image(text_input) 
-            wm_raw = wm_bin_raw * 255
+        wm_bin_raw = text_to_bin_image(text_input)
+        wm_raw = wm_bin_raw * 255
     else:
         wm_raw = cv2.imread(wm_raw_path, cv2.IMREAD_GRAYSCALE)
 
     if host is None or wm_raw is None:
         print("Error: input file not found.")
     else:
-        # --- STEP 1: WATERMARK PADDING ---
-        # Keep original size for later cropping
+        # Remove any padding before scoring the recovered payload.
 
         orig_h, orig_w = wm_raw.shape
-        # Pad watermark so dimensions are divisible by 4
         wm_padded, _ = pad_watermark(wm_raw, color=255)
-        
+
         wm_orig_bin = (wm_raw > 127).astype(np.uint8)
         wm = (wm_padded > 127).astype(np.uint8)
         cv2.imwrite("results/watermark_binary.jpg", (wm * 255).astype(np.uint8))
-        # wm = wm_raw
         if wm_padded.shape != wm_raw.shape:
             print(f"[*] Watermark padded: {wm_raw.shape} -> {wm_padded.shape}")
 
         print(f"Embedded watermark size: {wm.shape}")
-        
+
         print("--- Running watermark embedding ---")
-        # alpha_val = 100.0  # Embedding strength (higher value improves robustness)
-        # cv2.imwrite('wtm.jpg', wm)
         wat, _, pos, safe_des_orig, safe_kp_orig = embed_watermark(host, wm, alpha_val, N, seed)
         attacks = get_attack_scenarios()
 
@@ -863,8 +941,13 @@ def main(host_path, wm_raw_path, MODE, text_input, alpha_val, N, seed, use_affin
         results_list = []
         excel_final_path = "results/watermark_evaluation_summary.xlsx"
         for name, func in attacks:
-            
-            att_img = func(wat)
+            # Use the first matched evaluation seed independently of the payload key.
+            state = np.random.get_state()
+            try:
+                np.random.seed(BENCHMARK_NOISE_SEED)
+                att_img = func(wat)
+            finally:
+                np.random.set_state(state)
             cv2.imwrite(os.path.join(attack_dir, f"attack_{name}.png"), att_img)
             ext_padded = extract_watermark(
                 att_img,
@@ -880,37 +963,36 @@ def main(host_path, wm_raw_path, MODE, text_input, alpha_val, N, seed, use_affin
             psnr, ssim, nc, ber = evaluate(host, att_img, wm_orig_bin, ext)
 
             row = {
-            "Attack": name,
-            "Alpha": round(float(alpha_val), 4),
-            "PSNR": round(psnr, 4),
-            "SSIM": round(ssim, 4),
-            "NC": round(nc, 4),
-            "BER": round(ber, 4)
+                "Attack": name,
+                "Alpha": round(float(alpha_val), 4),
+                "PSNR": round(psnr, 4),
+                "SSIM": round(ssim, 4),
+                "NC": round(nc, 4),
+                "BER": round(ber, 4),
             }
-            
-            # Keep printed metrics normalized and consistent
+
             if MODE == "text":
                 extracted_text = bin_image_to_text(ext)
-                print(f"{name:<25} | {psnr:<8.2f} | {ssim:<8.4f} | {nc:<8.4f} | {ber:<8.4f} | Extracted text: {extracted_text}")
+                print(
+                    f"{name:<25} | {psnr:<8.2f} | {ssim:<8.4f} | {nc:<8.4f} | {ber:<8.4f} | Extracted text: {extracted_text}"
+                )
             else:
                 print(f"{name:<25} | {psnr:<8.2f} | {ssim:<8.4f} | {nc:<8.4f} | {ber:<8.4f}")
-            
+
             results_list.append(row)
-            
-            # Scale recovered watermark for visualization
+
             cv2.imwrite(os.path.join(recover_dir, f"recovered_{name}.png"), ext * 255)
 
         df = pd.DataFrame(results_list)
-    
-            # Save to Excel
+
         if not os.path.exists(excel_final_path):
-            # Create file if it does not exist
-            with pd.ExcelWriter(excel_final_path, engine='openpyxl') as writer:
+            with pd.ExcelWriter(excel_final_path, engine="openpyxl") as writer:
                 df.to_excel(writer, sheet_name=host_name, index=False)
         else:
-            # Append mode, replacing existing sheet if present
-            with pd.ExcelWriter(excel_final_path, engine='openpyxl', mode='a', if_sheet_exists='replace') as writer:
-                # Overwrite the host sheet when rerunning the same image
+            with pd.ExcelWriter(
+                excel_final_path, engine="openpyxl", mode="a", if_sheet_exists="replace"
+            ) as writer:
+                # Repeating a host replaces its sheet in this working directory.
                 df.to_excel(writer, sheet_name=host_name, index=False)
 
         print("-" * 55)

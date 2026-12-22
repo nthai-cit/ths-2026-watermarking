@@ -1,0 +1,14 @@
+{
+  "max_regions": 12,
+  "seed": 42,
+  "inner_ratio": 0,
+  "use_affine_correction": true,
+  "selection_noise_seed": 20261218,
+  "evaluation_noise_seed": 1001,
+  "coefficient": [
+    1,
+    1
+  ],
+  "roi_side": 184,
+  "watermark_side": 64
+}

@@ -1,0 +1,10 @@
+Python 3.12.10 on Windows AMD64
+PASS  Dependencies, SIFT, JPEG, JPEG 2000, codec constants and 32 input hashes
+[*] Found 3 entropy-optimized ROIs (target N=12).
+[*] Found 3 entropy-optimized ROIs (target N=12).
+CICT  alpha=85  regions=3  PSNR=40.7700 dB  SSIM=0.9779
+[*] Found 3 entropy-optimized ROIs (target N=12).
+[*] Found 3 entropy-optimized ROIs (target N=12).
+CTU  alpha=85  regions=3  PSNR=40.7505 dB  SSIM=0.9778
+Results: <repository>\runs\smoke_20261221T175153096574Z
+PASS  Both logos match the saved example.

@@ -1,0 +1,35 @@
+# Tables S5 and S6. Watermark recovery at matched payload and image quality
+
+Tables 23 and 24 report the matched systems and their paired differences. S30 contains the three overall contrasts shown in Table 24.
+
+## Data and decoders
+
+The 30 hosts in Table 4 are converted to 8 bit grayscale. A central 512 × 512 crop is taken from Lena and the seven Kodak images before conversion. The remaining 22 images retain their native dimensions. CTU and CICT are embedded separately. For 1,024 bits we average each logo over pixel areas to 32 × 32 with OpenCV INTER_AREA. For 4,096 bits we use the original 64 × 64 logo. Values above 127 become one. All methods receive the same bit sequence for a given logo and payload.
+
+* D denotes the proposed system. It uses the reference SIFT descriptors and coordinates from the host, the ROI locations, the embedding step, seed 42 and the logo dimensions. The grayscale channel is replicated when the interface expects three channels.
+* Hamidi denotes the [independent Python implementation](https://github.com/AbhishekChauhan142/Hybrid-Image-Watermarking-DWT-DCT-SIFT/tree/215f42c8404c8bdc3826b238d5a9d936c8bd20f7) based on Hamidi et al. [4]. It uses key 123 and SIFT references from the marked image before conversion to unsigned bytes. Each 8 × 8 block of the 256 × 256 detail band carries one bit. This gives 1,024 slots in the implementation tested. The limit describes this implementation.
+* ReDMark uses the [MT-Net weights and message layout from Ahmadi et al.](https://github.com/MahdiShAhmadi/ReDMark/tree/2a14c8a616c1ecd2e569bd0ea321dcf57ad8f990) [20]. The NumPy inference implementation uses 32 × 32 patches, 16 bits per patch and a strict majority when four copies of a bit are present. At 4,096 bits each bit is embedded once. The decoder requires no reference features from the host. In a separate check on Pepper and Jetplane, the NumPy and TensorFlow implementations agreed on all decoded bits in the 156 trials matched to D across two host sizes. Three of 416 additional trials differed by one bit each.
+
+Every attack acts on the stored 8 bit image. Identical attack parameters and noise seeds are used for all methods. No original host, original logo or attack parameters are supplied to the decoders. BER is the percentage of mismatched bits and NC is cosine similarity on binary values. PSNR in dB and SSIM refer to the grayscale image before attack. Values for D in this separate experiment need not match the color protocol in Table 9.
+
+## Protocols and inclusion
+
+A and B use the PSNR attained by D with CTF-5 as the target for each host and logo at 1,024 and 4,096 bits, respectively. All 60 pairs qualified at each payload. At 1,024 bits, C38, C40 and C42 calibrate all methods to 38, 40 and 42 dB. We evaluated the two endpoints and 15 bisection steps and kept the closest observed PSNR using only the original and marked images. Initial strength intervals were 50 to 180 for D in C, 0.5 to 20 for Hamidi and 0.2 to 1 for ReDMark.
+
+For inclusion, each method had to be within 0.2 dB of the target and the spread across methods had to be at most 0.2 dB. Both logos had to qualify for a host. C38 retained 40 of 41 qualifying pairs from 20 complete hosts. C40 and C42 retained all 30 hosts. Figure 16 uses those same 20 hosts at all three targets. Figure_16.csv gives the means and pointwise percentile intervals obtained by resampling these 20 hosts 20,000 times.
+
+Two sensitivity analyses report broader coverage and do not contribute to the curve. C38X replaces 25 ReDMark records that reached the upper strength limit with new calibrations between 1 and 1.4. The resulting 29 complete hosts exclude texmos3.s512. For that host the PSNR of D changes discontinuously near the target. C38M additionally recalibrates the two comparators to the observed PSNR of D on each logo for that host, approximately 37.78 and 37.75 dB. These local targets apply to all three methods and give 30 complete hosts. For the unchanged entries use C38, then overwrite by C38X and finally by C38M using image, logo, method and attack as the key.
+
+## Table S5
+
+Each condition row pairs one comparator with D. D_ber and other_ber are means in percent. The margin delta_pp is the comparator BER minus the BER of D in percentage points. Positive values favor D. D_nc and other_nc are the corresponding NC means. An empty field indicates a quantity not reported for that row.
+
+We first averaged five realizations for random noise using seeds 1001 through 1005 and then gave every attack condition equal weight. Both logos contribute equally to the host mean. The host is the sampling unit. The columns ci_low and ci_high give pointwise 95% percentile limits from 20,000 paired bootstrap samples of hosts (NumPy default_rng seed 20261219). D_lower, ties and D_higher count hosts by direction of the paired difference. The exact two sided sign test excludes ties. p_holm_18 adjusts the nine comparisons in A, B, C38, C40 and C42 across the two aggregate sets all239 and holdout234. p_holm_240 adjusts the 239 attacks and the clean condition separately within each protocol and comparator.
+
+* all239 includes all attack labels and excludes the clean image. holdout234 excludes five labels used for strength selection, JPEG Q50 and Q70, salt and pepper noise at 0.05, rotation by 5 degrees and a 25% central mask. The label jpeg50_444 produces the same grayscale input as JPEG Q50.
+* first_equal identifies the first label producing the same sequence of received image hashes over every tested embedding and seed. keep marks a distinct sequence other than the clean input. The unique analysis counts each of these 219 sequences once. The unique_outside_selection analysis retains 214 after also excluding the five selection sequences. This checks sensitivity to repeated conditions on the same hosts.
+* geometry includes rotation, shear, scaling, zoom and central and corner masks. processing covers filters, noise and intensity changes. jpeg100 contains JPEG quality factors 1 through 100. nonjpeg139 contains the remaining labels, including combinations with JPEG. Groups can overlap. original8 contains JPEG Q90, salt and pepper noise at 0.01, a 3 × 3 median filter and rotations by 10, 20, 30, 45 and 90 degrees.
+
+## Table S6
+
+Each row identifies a stored embedding (job), host, logo, method, payload, protocol of origin (group), target and measured quality, embedding strength, copies and one condition. The 208,560 rows cover 869 embeddings, including 29 additional calibrations, with 240 labels each. Rows include attempts outside the matching tolerance. For aggregate estimates apply the inclusion rules above. The column realizations counts the received images averaged for that row. The 250,272 evaluations include repeated measurements of the same 30 hosts. The field ref_array_bytes counts float32 descriptors and coordinate pairs for keypoints and ROI centers. It excludes shared network weights, scalar settings and file overhead. Strength values are specific to each method.

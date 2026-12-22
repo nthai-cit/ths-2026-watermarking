@@ -1,0 +1,18 @@
+operation,parameter,Makbol_Khoo_NC,secondary_source,source_table,proposed_attack,trials_per_logo,proposed_CICT_NC,proposed_CTU_NC
+Gaussian noise,var 0.001,0.982,Dixit,16,GaussianNoise_var0.001,5,0.9958,0.9963
+Salt and pepper,density 0.001,0.995,Dixit,17,SaltPepper_0.001,5,0.9962,0.9959
+Salt and pepper,density 0.005,0.981,Dixit,17,SaltPepper_0.005,5,0.9830,0.9836
+Speckle,var 0.001,0.994,Dixit,18,Speckle_var0.001,5,0.9981,0.9984
+Speckle,var 0.005,0.980,Dixit,18,Speckle_var0.005,5,0.9934,0.9933
+Speckle,var 0.01,0.972,Dixit,18,Speckle_var0.01,5,0.9791,0.9801
+Speckle,var 0.1,0.874,Dixit,18,Speckle_var0.1,5,0.8351,0.8413
+Gaussian filter,3x3,0.991,Dixit,20,Gaussian_3x3_s0.5,1,0.9965,0.9961
+Gaussian filter,5x5,0.991,Dixit,20,Gaussian_5x5_s0.5,1,0.9965,0.9961
+Gaussian filter,7x7,0.991,Dixit,20,Gaussian_7x7_s0.5,1,0.9965,0.9961
+Gaussian filter,9x9,0.991,Dixit,20,Gaussian_9x9_s0.5,1,0.9965,0.9961
+Gaussian filter,11x11,0.991,Dixit,20,Gaussian_11x11_s0.5,1,0.9965,0.9961
+Median filter,3x3,0.989,Dixit,21,Median_3x3,1,0.8993,0.9116
+JPEG,Q70,0.999,Dixit,15,JPEG_Q70,1,0.8978,0.8960
+Rotation,2 deg,0.986,Abbas,12,Rotate_2deg,1,0.9961,0.9948
+Rotation,45 deg,0.977,Abbas,12,Rotate_45deg,1,0.9909,0.9917
+Rotation,70 deg,0.978,Abbas,12,Rotate_70deg,1,0.9832,0.9843
